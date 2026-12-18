@@ -260,6 +260,8 @@ settings. DUMB Star adds:
 | [`.github/workflows/sync-upstream.yml`](workflows/sync-upstream.yml) | The daily upstream sync |
 | [`.dumbstar/upstream-release`](../.dumbstar/upstream-release) | Which upstream release this build includes |
 | [`.github/workflows/build.yml`](workflows/build.yml) | The upstream build, with each DUMB Star change marked `DUMB Star` |
+| [`docs/dumbstar/MAINTAINING.md`](../docs/dumbstar/MAINTAINING.md) | Maintainer guide: status, internals, decisions, how-tos |
+| [`CLAUDE.md`](../CLAUDE.md) | Briefing for AI assistants |
 
 In the build, DUMB Star:
 - installs `cage`, `seatd`, Mesa (GPU drivers), `webkit2gtk-4.1`, Python and
@@ -274,6 +276,17 @@ In the build, DUMB Star:
 This file lives in `.github/README.md`, so GitHub shows it on the fork's
 front page while upstream's own [README.md](../README.md) stays untouched.
 That way, Andy's README updates merge cleanly.
+
+### Working on DUMB Star
+
+The **[maintainer guide](../docs/dumbstar/MAINTAINING.md)** covers:
+- the current status and what still needs testing on real hardware
+- how upstream Pi-Star OS works inside
+- why each design choice was made, and which alternatives were rejected
+- how to change things, test on a Pi, debug, and merge upstream by hand
+
+[`CLAUDE.md`](../CLAUDE.md) is a short briefing for AI assistants working
+in this repository.
 
 ---
 
