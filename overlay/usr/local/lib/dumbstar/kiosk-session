@@ -28,6 +28,11 @@ idle() {
 }
 
 [ "$KIOSK_ENABLED" = "yes" ] || idle "kiosk turned off (KIOSK_ENABLED=$KIOSK_ENABLED)"
+# A file named nokiosk (or nokiosk.txt) on the boot partition turns it off
+# too: anyone can add one from a PC, without logging in to the Pi.
+for f in /boot/firmware/nokiosk /boot/firmware/nokiosk.txt; do
+	[ -e "$f" ] && idle "kiosk turned off ($f)"
+done
 
 mem_mb=$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)
 if [ "${mem_mb:-0}" -lt "$KIOSK_MIN_MEM_MB" ]; then
@@ -43,11 +48,17 @@ export KIOSK_URL
 # local dashboard, so it runs without it.
 export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
 
-# Renderer: "auto" starts on the GPU and, after two GPU sessions in a row
-# that die within 30 seconds, uses software drawing until the next boot.
+# Sessions that die within 30 seconds, in a row, since boot. "auto" starts
+# on the GPU and switches to software drawing after two; after four, in any
+# mode, the kiosk gives up until the next boot. Each new cage session takes
+# over whichever console is on screen, so a kiosk crashing in a loop would
+# keep stealing the text console from anyone trying to log in.
 state="$XDG_RUNTIME_DIR/dumbstar-kiosk.state"
 fails=0
 [ -r "$state" ] && read -r fails < "$state"
+if [ "${fails:-0}" -ge 4 ]; then
+	idle "gave up after $fails quick crashes in a row"
+fi
 case "$KIOSK_RENDERER" in
 	software) software=1 ;;
 	gpu) software=0 ;;
@@ -71,12 +82,10 @@ rc=$?
 ran=$(( $(date +%s) - started ))
 log "session ended (exit $rc after ${ran}s)"
 
-if [ "$software" = 0 ] && [ "$KIOSK_RENDERER" = "auto" ]; then
-	if [ "$ran" -lt 30 ]; then
-		echo $(( ${fails:-0} + 1 )) > "$state"
-	else
-		echo 0 > "$state"
-	fi
+if [ "$ran" -lt 30 ]; then
+	echo $(( ${fails:-0} + 1 )) > "$state"
+else
+	echo 0 > "$state"
 fi
 
 exit "$rc"

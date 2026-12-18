@@ -171,7 +171,7 @@ Everything is marked **`DUMB Star`** in comments, so
 | `overlay/usr/share/dumbstar/splash.txt` | Splash text: line 1 is the title, line 2 the tagline |
 | `overlay/etc/init.d/dumbstar-splash` | Boot runlevel, after `devfs`: `chvt 7`, quiet printk, clear `/dev/fb0` to black, then `busybox fbsplash` the PPM, centred using `/sys/class/graphics/fb0/virtual_size` |
 | `overlay/etc/init.d/dumbstar-kiosk` | Default runlevel; `supervise-daemon`, `command_user=pi-star`, `respawn_max=0`, `respawn_delay=5`. Needs `seatd`, runs after `pistar-mcp`. Creates `/run/user/<uid>`. |
-| `overlay/usr/local/lib/dumbstar/kiosk-session` | One session: reads `/etc/conf.d/dumbstar-kiosk`, then `~/.dumbstar-kiosk`; the memory check (idles instead of exiting, so it is not restarted over and over); GPU or software choice; runs `cage -s -- python3 kiosk.py`; counts quick GPU crashes in `$XDG_RUNTIME_DIR/dumbstar-kiosk.state` |
+| `overlay/usr/local/lib/dumbstar/kiosk-session` | One session: reads `/etc/conf.d/dumbstar-kiosk`, then `~/.dumbstar-kiosk`; the `nokiosk` file on the boot partition and the memory check (both idle instead of exiting, so it is not restarted over and over); GPU or software choice; runs `cage -s -- python3 kiosk.py`; counts quick crashes in `$XDG_RUNTIME_DIR/dumbstar-kiosk.state` and gives up after four |
 | `overlay/usr/local/lib/dumbstar/kiosk.py` | A GTK3 window holding a WebKit2 4.1 `WebView`, full-screen. TLS errors ignored; it only loads `KIOSK_URL`, normally `https://localhost/`. Retries every 5 s on load failure or web process crash. Ignores `NetworkError.CANCELLED`. |
 | `overlay/etc/conf.d/dumbstar-kiosk` | Default settings. Users override in `/home/pi-star/.dumbstar-kiosk`, because `/etc/conf.d` is not persisted. |
 
@@ -238,11 +238,25 @@ Zero support. Instead:
 - Python with PyGObject is the smallest WebKit kiosk that is easy to
   read. Luakit and Epiphany both bring browser UI that would have to be
   hidden.
+- `libudev-zero` stands in for `eudev-libs`. wlroots and libinput find
+  the screen, keyboard and mouse through libudev, and the image runs mdev,
+  not a udev daemon, so `eudev-libs` answers with nothing. libudev-zero
+  reads sysfs directly. Switching the image to eudev instead would drop
+  the `/etc/mdev.conf` rules that give `dialout` the HAT's serial port,
+  I2C and SPI. The build adds `'!eudev-libs'` so apk swaps it out and
+  keeps it out on upgrades. Shortcut: no `libudev-zero-helper` mdev hook,
+  so a keyboard or mouse plugged in after boot is seen only after a
+  reboot; add the hook if that matters.
 
 ### 5.3 Software-drawing fallback and the memory check
 This is untested hardware, so the kiosk must never get stuck crashing:
 - `KIOSK_RENDERER=auto` switches to pixman/software drawing after two GPU
   sessions in a row die within 30 s.
+- After four sessions in a row die within 30 s (any renderer), it gives
+  up until the next boot. Each new `cage` session takes over whichever
+  console is on screen, so a crash loop would keep stealing tty1 from
+  anyone logging in. The first field report (Pi 4) was exactly that: black
+  screen after the splash, then a slow login that failed.
 - Boards under 900 MB of memory get the splash and nothing else.
 
 ### 5.4 Our own splash, not a patched `pistar-splash`
@@ -293,6 +307,10 @@ Check these on the first test boot.
   `fbida-fbi` (`fbi -T 7 -d /dev/fb0 --noverbose -a`), which keeps
   running and must be killed when the kiosk starts.
 - [ ] The splash is centred and not overwritten by console text.
+- [ ] With `libudev-zero`, `cage` finds the DRM card and libinput finds
+  the keyboard and mouse; MMDVMHost still opens the HAT's serial port.
+- [ ] After four quick crashes the kiosk idles and Ctrl+Alt+F1 logs in
+  normally; `nokiosk` on the boot partition keeps it off.
 - [ ] `seatd` + `cage` start on tty7 as `pi-star`. Things to check:
   - `seatd`'s conf.d group setting
   - whether `supervise-daemon` passes the environment through
@@ -410,7 +428,9 @@ sudo -u pi-star env XDG_RUNTIME_DIR=/run/user/$(id -u pi-star) \
 
 Turn the kiosk off without reflashing: put `KIOSK_ENABLED=no` in
 `/home/pi-star/.dumbstar-kiosk` and run
-`sudo rc-service dumbstar-kiosk restart`.
+`sudo rc-service dumbstar-kiosk restart`. Without logging in: put an
+empty file named `nokiosk` (or `nokiosk.txt`) on the boot partition
+from a PC, and boot. Delete it to turn the kiosk back on.
 
 ---
 
@@ -464,3 +484,10 @@ Then run the build and check its log for these lines:
   First build `2026.12.18.1` passed (808 MB used on the slot). `SYNC_TOKEN`
   was added, and a manual sync run reported "up to date with
   2026.12.12.1". Not yet tested on hardware.
+- **2026-12-18, first field report (Pi 4, MMDVM dual HAT):** black screen
+  after the splash; a slow login on tty1 that failed. Likely cause:
+  `cage` finds no screen without udev data, crashes, and is restarted
+  every 5 s, each time taking over the console on screen. Fix:
+  `libudev-zero` ([5.2](#52-webkitgtk-and-cage-not-chromium)), give up
+  after four quick crashes ([5.3](#53-software-drawing-fallback-and-the-memory-check)),
+  and the `nokiosk` boot-partition switch. Not yet confirmed on hardware.

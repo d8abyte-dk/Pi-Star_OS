@@ -303,8 +303,15 @@ jobs:
 
         # DUMB Star: the dashboard full-screen on HDMI - cage (one-window
         # Wayland compositor) and seatd, Mesa (v3d/vc4 GPU drivers), and a
-        # WebKitGTK window driven from Python
+        # WebKitGTK window driven from Python.
+        # libudev-zero answers wlroots' and libinput's udev queries from
+        # sysfs, so mdev stays the device manager (its dialout rules give
+        # MMDVMHost the HAT's serial port). eudev-libs, pulled in earlier,
+        # gives empty answers with no udev daemon: no screen, no keyboard.
+        # '!eudev-libs' swaps it out and keeps it out on later upgrades.
         apk add --no-cache \
+          libudev-zero \
+          '!eudev-libs' \
           cage \
           seatd \
           seatd-openrc \

@@ -237,7 +237,8 @@ the release, then upgrade the hotspot.
 | Wrong keyboard layout | Set `KIOSK_KEYMAP` (for example `gb`) in `~/.dumbstar-kiosk`. |
 | The screen flickers between two pictures | MMDVM-Display may be set to drive the HDMI screen. Use a Nextion or OLED display for it, or none. |
 | Need a terminal on the Pi | Ctrl+Alt+F1, then log in as `pi-star`. Ctrl+Alt+F7 goes back. |
-| Want the monitor off entirely | Set `KIOSK_ENABLED=no`. The splash stays up. |
+| Black screen after the splash, or the console login is slow and fails | The dashboard display kept crashing. It now gives up after four tries: press Ctrl+Alt+F1 and log in. To keep it off, see the next row. |
+| Want the monitor off entirely | Set `KIOSK_ENABLED=no`. The splash stays up. Or, from a PC, put an empty file named `nokiosk` on the boot partition (delete it to turn the display back on). |
 | Build failed: "left on the root slot" | The added software no longer fits the 1.5 GB system partition. Open an issue. |
 | Wi-Fi, SSH, recovery, rollback | Same as Pi-Star OS. See the upstream [README](../README.md). |
 
