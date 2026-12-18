@@ -490,4 +490,7 @@ Then run the build and check its log for these lines:
   every 5 s, each time taking over the console on screen. Fix:
   `libudev-zero` ([5.2](#52-webkitgtk-and-cage-not-chromium)), give up
   after four quick crashes ([5.3](#53-software-drawing-fallback-and-the-memory-check)),
-  and the `nokiosk` boot-partition switch. Not yet confirmed on hardware.
+  and the `nokiosk` boot-partition switch. Build `2026.12.18.2` passed:
+  the `pi-star` step pulls in `eudev-libs`, and the kiosk step purges it
+  and installs `libudev-zero` (807 MB used on the slot). Not yet confirmed
+  on hardware.
