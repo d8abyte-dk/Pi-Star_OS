@@ -139,7 +139,17 @@ It has one section per model:
 - `[pi4]`, `[cm4]`, `[pi5]`, `[cm5]`: `dtoverlay=vc4-kms-v3d,noaudio`,
   `gpu_mem=64`
 
-So every model has a DRM device, which `cage`/wlroots needs.
+The firmware turns `vc4-kms-v3d` into `vc4-kms-v3d-pi4` or `-pi5` using
+`overlays/overlay_map.dtb`. RasPINE's `raspios-firmware` ships that file
+in `/boot/firmware/` instead (its `raspios-extract.sh` copies every `.dtb`
+there), so a Pi 4 gets the Pi 0-3 overlay. That one needs `hdmi` and
+`i2c2`, which the Pi 4 device tree does not have, so it cannot apply and
+`vc4` and `v3d` stay disabled. Our build names the `-pi4` and `-pi5`
+overlays in `config.txt` and fails if those four lines change upstream.
+**Cards flashed before this fix keep the old `config.txt` through
+upgrades**: edit the line by hand or reflash.
+
+With that fix every model should have a DRM device, which `cage`/wlroots needs.
 
 ### What Alpine 3.23 offers on armhf
 Checked on 2026-12-18.
@@ -238,10 +248,10 @@ Zero support. Instead:
 - Python with PyGObject is the smallest WebKit kiosk that is easy to
   read. Luakit and Epiphany both bring browser UI that would have to be
   hidden.
-- `libudev-zero` stands in for `eudev-libs`. wlroots and libinput find
-  the screen, keyboard and mouse through libudev, and the image runs mdev,
-  not a udev daemon, so `eudev-libs` answers with nothing. libudev-zero
-  reads sysfs directly. Switching the image to eudev instead would drop
+- `libudev-zero` stands in for `eudev-libs`. libinput asks
+  libudev which devices are keyboards and mice. A udev daemon records
+  that, and the image runs mdev instead, so `eudev-libs` cannot answer.
+  libudev-zero works it out from sysfs. Switching the image to eudev instead would drop
   the `/etc/mdev.conf` rules that give `dialout` the HAT's serial port,
   I2C and SPI. The build adds `'!eudev-libs'` so apk swaps it out and
   keeps it out on upgrades. Shortcut: no `libudev-zero-helper` mdev hook,
@@ -411,7 +421,7 @@ it's on.
 ```sh
 rc-status                                   # are seatd, dumbstar-kiosk and pistar-mcp started?
 rc-service dumbstar-kiosk status
-grep dumbstar /var/log/messages             # kiosk-session logs each start and end
+grep dumbstar /var/log/messages             # each start and end, plus what cage and WebKit print
 cat /run/user/$(id -u pi-star)/dumbstar-kiosk.state   # quick GPU crash count
 cat /proc/meminfo | head -3
 ls -l /dev/dri /dev/fb0
@@ -485,12 +495,19 @@ Then run the build and check its log for these lines:
   was added, and a manual sync run reported "up to date with
   2026.12.12.1". Not yet tested on hardware.
 - **2026-12-18, first field report (Pi 4, MMDVM dual HAT):** black screen
-  after the splash; a slow login on tty1 that failed. Likely cause:
-  `cage` finds no screen without udev data, crashes, and is restarted
-  every 5 s, each time taking over the console on screen. Fix:
+  after the splash; a slow login on tty1 that failed. Suspected at the
+  time: `cage` finds no screen without udev data, crashes, and is restarted
+  every 5 s, each time taking over the console on screen. Changes:
   `libudev-zero` ([5.2](#52-webkitgtk-and-cage-not-chromium)), give up
   after four quick crashes ([5.3](#53-software-drawing-fallback-and-the-memory-check)),
   and the `nokiosk` boot-partition switch. Build `2026.12.18.2` passed:
   the `pi-star` step pulls in `eudev-libs`, and the kiosk step purges it
-  and installs `libudev-zero` (807 MB used on the slot). Not yet confirmed
-  on hardware.
+  and installs `libudev-zero` (807 MB used on the slot).
+- **2026-12-18, second report (same Pi 4, `2026.12.18.2`):** login works
+  and the kiosk gives up after four tries, but the screen is still black.
+  Each try ended after 10-12 s, with GPU and software drawing alike: the
+  time wlroots waits for a DRM device. Missing udev data was not the
+  cause. The released image showed the misplaced `overlay_map.dtb`
+  ([config.txt](#configtxt-from-raspios-firmware)). Fix: name the Pi 4 and
+  Pi 5 overlays in `config.txt`, and send `cage`'s errors to syslog. Not
+  yet confirmed on hardware.

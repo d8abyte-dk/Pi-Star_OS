@@ -304,10 +304,10 @@ jobs:
         # DUMB Star: the dashboard full-screen on HDMI - cage (one-window
         # Wayland compositor) and seatd, Mesa (v3d/vc4 GPU drivers), and a
         # WebKitGTK window driven from Python.
-        # libudev-zero answers wlroots' and libinput's udev queries from
-        # sysfs, so mdev stays the device manager (its dialout rules give
-        # MMDVMHost the HAT's serial port). eudev-libs, pulled in earlier,
-        # gives empty answers with no udev daemon: no screen, no keyboard.
+        # libudev-zero answers libinput's udev queries from sysfs, so mdev
+        # stays the device manager (its dialout rules give MMDVMHost the
+        # HAT's serial port). eudev-libs, pulled in earlier,
+        # cannot say which inputs are keyboards or mice with no udev daemon.
         # '!eudev-libs' swaps it out and keeps it out on later upgrades.
         apk add --no-cache \
           libudev-zero \
@@ -639,6 +639,22 @@ jobs:
         echo "slotA/cmdline.txt: $(cat /mnt/boot/slotA/cmdline.txt)"
         echo "config.txt slot block:"; sed -n '/>>> Pi-Star OS boot slot/,/<<< Pi-Star OS boot slot/p' /mnt/boot/config.txt
         ls /mnt/boot/slotA
+
+        # DUMB Star: name the Pi 4 and Pi 5 display overlays outright. The
+        # firmware swaps vc4-kms-v3d for them using overlays/overlay_map.dtb,
+        # but raspios-firmware ships that file one directory too high. A Pi 4
+        # then gets the Pi 0-3 overlay, which cannot apply: no GPU, no kiosk.
+        awk '
+          /^\[/ { section = $0 }
+          section ~ /^\[(pi|cm)4\]/ { sub(/^dtoverlay=vc4-kms-v3d,/, "dtoverlay=vc4-kms-v3d-pi4,") }
+          section ~ /^\[(pi|cm)5\]/ { sub(/^dtoverlay=vc4-kms-v3d,/, "dtoverlay=vc4-kms-v3d-pi5,") }
+          { print }
+        ' /mnt/boot/config.txt > /tmp/config.txt
+        if [ "$(grep -c '^dtoverlay=vc4-kms-v3d-pi[45],' /tmp/config.txt)" -ne 4 ]; then
+          echo "::error::config.txt changed upstream: expected 4 Pi 4/5 vc4-kms-v3d lines"
+          exit 1
+        fi
+        sudo cp /tmp/config.txt /mnt/boot/config.txt
 
         # DUMB Star: no rainbow square at power-on, so the first thing on
         # the screen is the DUMB Star splash. Upgrades only rewrite the

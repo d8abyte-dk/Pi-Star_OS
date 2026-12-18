@@ -237,7 +237,7 @@ the release, then upgrade the hotspot.
 | Wrong keyboard layout | Set `KIOSK_KEYMAP` (for example `gb`) in `~/.dumbstar-kiosk`. |
 | The screen flickers between two pictures | MMDVM-Display may be set to drive the HDMI screen. Use a Nextion or OLED display for it, or none. |
 | Need a terminal on the Pi | Ctrl+Alt+F1, then log in as `pi-star`. Ctrl+Alt+F7 goes back. |
-| Black screen after the splash, or the console login is slow and fails | The dashboard display kept crashing. It now gives up after four tries: press Ctrl+Alt+F1 and log in. To keep it off, see the next row. |
+| Black screen after the splash, or the console login is slow and fails | The dashboard display kept crashing. It now gives up after four tries: press Ctrl+Alt+F1 and log in; `grep dumbstar-kiosk /var/log/messages` shows why. On a Pi 4 or 5 flashed with `2026.12.18.2` or older, open `config.txt` on the boot partition and, under `[pi4]` or `[pi5]`, change `vc4-kms-v3d` to `vc4-kms-v3d-pi4` or `vc4-kms-v3d-pi5`. Upgrades do not change this file. To keep the display off, see the next row. |
 | Want the monitor off entirely | Set `KIOSK_ENABLED=no`. The splash stays up. Or, from a PC, put an empty file named `nokiosk` on the boot partition (delete it to turn the display back on). |
 | Build failed: "left on the root slot" | The added software no longer fits the 1.5 GB system partition. Open an issue. |
 | Wi-Fi, SSH, recovery, rollback | Same as Pi-Star OS. See the upstream [README](../README.md). |
@@ -271,7 +271,8 @@ In the build, DUMB Star:
 - leaves out Pi-Star's `graphical-boot` file and boot splash, so Pi-Star's
   own splash and "connect here" screen stay off
 - points `UPDATE_URL` in `/etc/pistar-os.conf` at this fork's releases
-- adds `disable_splash=1` to `config.txt`
+- adds `disable_splash=1` to `config.txt`, and names the Pi 4 and Pi 5
+  display overlays there
 - fails the build if the system partition would have less than 150 MB free
 
 This file lives in `.github/README.md`, so GitHub shows it on the fork's

@@ -17,6 +17,8 @@ command="/usr/local/lib/dumbstar/kiosk-session"
 command_user="pi-star:pi-star"
 respawn_delay=5
 respawn_max=0
+# cage and WebKit report why they failed on stderr: keep it in syslog
+error_logger="logger -t dumbstar-kiosk -p daemon.notice"
 
 KIOSK_USER="pi-star"
 
