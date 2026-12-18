@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""DUMB Star kiosk: one full-screen WebKitGTK window on the Pi-Star dashboard.
+
+Run inside cage by kiosk-session. Keyboard and mouse work as in any
+browser window; there is no address bar, so it stays on the dashboard.
+While the dashboard is not answering yet (early in boot), it retries.
+"""
+
+import os
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("WebKit2", "4.1")
+from gi.repository import GLib, Gtk, WebKit2  # noqa: E402
+
+URL = os.environ.get("KIOSK_URL", "https://localhost/")
+RETRY_SECONDS = 5
+SOFTWARE = os.environ.get("KIOSK_SOFTWARE") == "1"
+
+
+def main():
+    context = WebKit2.WebContext.get_default()
+    # The dashboard's certificate is self-signed, and this window only
+    # ever loads the local dashboard: accept it rather than show an error.
+    context.get_website_data_manager().set_tls_errors_policy(
+        WebKit2.TLSErrorsPolicy.IGNORE
+    )
+
+    view = WebKit2.WebView.new_with_context(context)
+    settings = view.get_settings()
+    settings.set_enable_developer_extras(False)
+    if SOFTWARE:
+        settings.set_hardware_acceleration_policy(
+            WebKit2.HardwareAccelerationPolicy.NEVER
+        )
+
+    pending = {"retry": False}
+
+    def reload():
+        pending["retry"] = False
+        view.load_uri(URL)
+        return False
+
+    def retry_later():
+        if not pending["retry"]:
+            pending["retry"] = True
+            GLib.timeout_add_seconds(RETRY_SECONDS, reload)
+
+    def on_load_failed(_view, _event, _uri, error):
+        # A load interrupted by another navigation is not a failure.
+        if error.matches(WebKit2.network_error_quark(), WebKit2.NetworkError.CANCELLED):
+            return False
+        retry_later()
+        return True
+
+    def on_web_process_terminated(_view, _reason):
+        retry_later()
+
+    view.connect("load-failed", on_load_failed)
+    view.connect("web-process-terminated", on_web_process_terminated)
+
+    window = Gtk.Window(title="DUMB Star")
+    window.add(view)
+    window.connect("destroy", Gtk.main_quit)
+    window.fullscreen()
+    window.show_all()
+
+    view.load_uri(URL)
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

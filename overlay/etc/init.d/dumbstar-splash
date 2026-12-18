@@ -1,0 +1,60 @@
+#!/sbin/openrc-run
+# shellcheck shell=sh
+# dumbstar-splash - DUMB Star boot splash on the HDMI framebuffer
+#
+# Replaces Pi-Star's own splash (pistar-splash stays installed but dormant:
+# this build ships no graphical-boot sentinel). Like it, this runs as early
+# as possible, moves graphical output to tty7 (tty1-6 stay consoles,
+# Ctrl+Alt+F1) and draws a picture - here the splash text, rendered to
+# /usr/share/dumbstar/splash.ppm when the image is built from splash.txt.
+# The picture is centred on a black screen. dumbstar-kiosk takes the same
+# screen over once the dashboard is up.
+#
+# Cosmetic only: a splash that cannot draw never fails the boot.
+
+description="DUMB Star boot splash"
+
+SPLASH_PPM="/usr/share/dumbstar/splash.ppm"
+SPLASH_SIZE="/usr/share/dumbstar/splash.size"
+FB="/dev/fb0"
+
+depend() {
+	after devfs
+}
+
+start() {
+	[ -r "$SPLASH_PPM" ] || return 0
+	[ -c "$FB" ] || return 0
+
+	ebegin "Showing the DUMB Star splash"
+
+	chvt 7 2>/dev/null || true
+	echo 0 > /proc/sys/kernel/printk 2>/dev/null || true
+
+	# Screen size ("1920,1080") and picture size ("1200 400"), to centre it
+	screen=$(cat /sys/class/graphics/fb0/virtual_size 2>/dev/null)
+	sw=${screen%,*}
+	sh_=${screen#*,}
+	read -r iw ih < "$SPLASH_SIZE" 2>/dev/null || true
+	left=0
+	top=0
+	if [ "${sw:-0}" -gt "${iw:-0}" ] 2>/dev/null; then
+		left=$(( (sw - iw) / 2 ))
+	fi
+	if [ "${sh_:-0}" -gt "${ih:-0}" ] 2>/dev/null; then
+		top=$(( (sh_ - ih) / 2 ))
+	fi
+
+	cfg=/run/dumbstar-splash.cfg
+	printf 'IMG_LEFT=%s\nIMG_TOP=%s\n' "$left" "$top" > "$cfg" 2>/dev/null || true
+
+	# Black screen, then the picture. fbsplash draws once and exits.
+	dd if=/dev/zero of="$FB" bs=65536 2>/dev/null || true
+	busybox fbsplash -d "$FB" -s "$SPLASH_PPM" -i "$cfg" >/dev/null 2>&1 || true
+
+	eend 0
+}
+
+stop() {
+	return 0
+}

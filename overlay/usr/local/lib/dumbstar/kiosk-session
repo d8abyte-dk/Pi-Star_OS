@@ -1,0 +1,82 @@
+#!/bin/sh
+# kiosk-session - one run of the DUMB Star kiosk (cage + kiosk.py)
+# Started, and restarted when it exits, by the dumbstar-kiosk service.
+
+# supervise-daemon may pass root's environment: take HOME from passwd
+HOME=$(awk -F: -v u="$(id -un)" '$1 == u { print $6 }' /etc/passwd)
+export HOME="${HOME:-/home/pi-star}"
+
+KIOSK_ENABLED=yes
+KIOSK_URL=https://localhost/
+KIOSK_MIN_MEM_MB=900
+KIOSK_RENDERER=auto
+KIOSK_KEYMAP=us
+# shellcheck disable=SC1091
+[ -r /etc/conf.d/dumbstar-kiosk ] && . /etc/conf.d/dumbstar-kiosk
+# shellcheck disable=SC1090
+[ -r "$HOME/.dumbstar-kiosk" ] && . "$HOME/.dumbstar-kiosk"
+
+log() {
+	logger -t dumbstar-kiosk -p daemon.notice "$*" 2>/dev/null || true
+}
+
+# idle - stay up without a kiosk, so supervise-daemon does not keep
+# restarting a session that is not wanted on this board
+idle() {
+	log "$1 - leaving the screen on the splash"
+	while :; do sleep 3600; done
+}
+
+[ "$KIOSK_ENABLED" = "yes" ] || idle "kiosk turned off (KIOSK_ENABLED=$KIOSK_ENABLED)"
+
+mem_mb=$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)
+if [ "${mem_mb:-0}" -lt "$KIOSK_MIN_MEM_MB" ]; then
+	idle "only ${mem_mb} MB of memory (needs ${KIOSK_MIN_MEM_MB})"
+fi
+
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+export LIBSEAT_BACKEND=seatd
+export XKB_DEFAULT_LAYOUT="$KIOSK_KEYMAP"
+export GDK_BACKEND=wayland
+export KIOSK_URL
+# WebKit's sandbox needs user namespaces; the kiosk only ever loads the
+# local dashboard, so it runs without it.
+export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
+
+# Renderer: "auto" starts on the GPU and, after two GPU sessions in a row
+# that die within 30 seconds, uses software drawing until the next boot.
+state="$XDG_RUNTIME_DIR/dumbstar-kiosk.state"
+fails=0
+[ -r "$state" ] && read -r fails < "$state"
+case "$KIOSK_RENDERER" in
+	software) software=1 ;;
+	gpu) software=0 ;;
+	*) if [ "${fails:-0}" -ge 2 ]; then software=1; else software=0; fi ;;
+esac
+
+if [ "$software" = 1 ]; then
+	export WLR_RENDERER=pixman
+	export WEBKIT_DISABLE_COMPOSITING_MODE=1
+	export LIBGL_ALWAYS_SOFTWARE=1
+	export KIOSK_SOFTWARE=1
+	log "starting (software drawing) on $KIOSK_URL"
+else
+	log "starting (GPU) on $KIOSK_URL"
+fi
+
+started=$(date +%s)
+# -s: allow Ctrl+Alt+F1..F6 to reach the text consoles
+cage -s -- python3 /usr/local/lib/dumbstar/kiosk.py
+rc=$?
+ran=$(( $(date +%s) - started ))
+log "session ended (exit $rc after ${ran}s)"
+
+if [ "$software" = 0 ] && [ "$KIOSK_RENDERER" = "auto" ]; then
+	if [ "$ran" -lt 30 ]; then
+		echo $(( ${fails:-0} + 1 )) > "$state"
+	else
+		echo 0 > "$state"
+	fi
+fi
+
+exit "$rc"

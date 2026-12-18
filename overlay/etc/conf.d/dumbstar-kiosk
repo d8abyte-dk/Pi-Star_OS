@@ -1,0 +1,25 @@
+# DUMB Star - the Pi-Star dashboard full-screen on the HDMI monitor
+#
+# This file belongs to the system slot, so an upgrade puts it back to these
+# defaults. To keep a change, put it in /home/pi-star/.dumbstar-kiosk
+# instead (same format): /home lives on /data and survives upgrades.
+
+# yes = show the dashboard on HDMI; no = leave the screen on the splash
+KIOSK_ENABLED=yes
+
+# What to show. The dashboard's certificate is self-signed; the kiosk
+# accepts it, and it only ever loads this address.
+KIOSK_URL=https://localhost/
+
+# Boards with less memory than this (in MB) skip the kiosk: WebKit needs
+# about 1 GB. Pi 3, 4 and 5 have enough; Zero 2 W, Pi 1 and Pi 2 do not.
+KIOSK_MIN_MEM_MB=900
+
+# auto     = GPU, falling back to software drawing if the GPU path keeps
+#            crashing (remembered until the next boot)
+# gpu      = always the GPU
+# software = always software drawing (slower, but works everywhere)
+KIOSK_RENDERER=auto
+
+# Keyboard layout for the attached keyboard (us, gb, de, ...)
+KIOSK_KEYMAP=us

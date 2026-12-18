@@ -1,0 +1,98 @@
+name: Sync with upstream Pi-Star OS
+
+# DUMB Star: when MW0MWZ/Pi-Star_OS publishes a new release, merge that
+# release into main and build a new DUMB Star image from it. Hotspots then
+# offer the upgrade in the dashboard, as they would for the upstream image.
+#
+# Needs a secret SYNC_TOKEN: a personal access token for this repository
+# with Contents: read and write and Workflows: read and write. (The built-in
+# GITHUB_TOKEN may not push changes to .github/workflows/, and upstream
+# changes build.yml often.)
+#
+# If the merge conflicts with the DUMB Star changes, this run fails and
+# nothing is pushed or built: merge by hand, then run build.yml.
+
+on:
+  schedule:
+    - cron: '30 3 * * *'   # daily, 03:30 UTC
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Merge and build even if this upstream release is already in'
+        type: boolean
+        default: false
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+env:
+  UPSTREAM_REPO: MW0MWZ/Pi-Star_OS
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Find the latest upstream release
+      id: upstream
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        tag=$(gh api "repos/${UPSTREAM_REPO}/releases/latest" -q .tag_name)
+        case "$tag" in
+          [0-9]*.[0-9]*.[0-9]*.[0-9]*) ;;
+          *) echo "::error::Unexpected upstream release tag '$tag'"; exit 1 ;;
+        esac
+        echo "Upstream latest release: $tag"
+        echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+    - name: Check out main
+      uses: actions/checkout@v6
+      with:
+        ref: main
+        fetch-depth: 0
+        token: ${{ secrets.SYNC_TOKEN }}
+
+    - name: Merge the upstream release
+      id: merge
+      env:
+        TAG: ${{ steps.upstream.outputs.tag }}
+        FORCE: ${{ inputs.force }}
+      run: |
+        have=$(cat .dumbstar/upstream-release 2>/dev/null || true)
+        echo "Included upstream release: ${have:-none}"
+        if [ "$have" = "$TAG" ] && [ "$FORCE" != "true" ]; then
+          echo "Up to date with upstream $TAG - nothing to do"
+          echo "build=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git remote add upstream "https://github.com/${UPSTREAM_REPO}.git"
+        # Upstream's tags have the same form as this repository's release
+        # tags, so fetch only the one wanted, under a name of its own.
+        git fetch --no-tags upstream "refs/tags/${TAG}:refs/upstream-tags/${TAG}"
+
+        if ! git merge --no-edit -m "Merge upstream Pi-Star OS ${TAG}" "refs/upstream-tags/${TAG}"; then
+          git merge --abort || true
+          echo "::error::Upstream ${TAG} conflicts with the DUMB Star changes. Merge it by hand, then run build.yml."
+          exit 1
+        fi
+
+        echo "$TAG" > .dumbstar/upstream-release
+        git add .dumbstar/upstream-release
+        git commit -m "DUMB Star: now includes upstream ${TAG}" || true
+        git push origin HEAD:main
+        echo "build=true" >> "$GITHUB_OUTPUT"
+
+    # build.yml has no push trigger, so start the image build explicitly.
+    - name: Build the new image
+      if: steps.merge.outputs.build == 'true'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh workflow run build.yml --ref main --repo "${{ github.repository }}"

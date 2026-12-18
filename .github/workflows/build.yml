@@ -114,7 +114,9 @@ jobs:
           rsync \
           git \
           jq \
-          coreutils
+          coreutils \
+          imagemagick \
+          fonts-dejavu-core
 
     - name: Set up QEMU for ARM emulation
       run: |
@@ -299,6 +301,23 @@ jobs:
         # Install MMDVM packages (all services start disabled)
         apk add --no-cache pi-star
 
+        # DUMB Star: the dashboard full-screen on HDMI - cage (one-window
+        # Wayland compositor) and seatd, Mesa (v3d/vc4 GPU drivers), and a
+        # WebKitGTK window driven from Python
+        apk add --no-cache \
+          cage \
+          seatd \
+          seatd-openrc \
+          mesa-dri-gallium \
+          mesa-egl \
+          mesa-gbm \
+          xkeyboard-config \
+          webkit2gtk-4.1 \
+          python3 \
+          py3-gobject3 \
+          gsettings-desktop-schemas \
+          font-dejavu
+
         update-ca-certificates
 
         # Set up essential services
@@ -333,6 +352,9 @@ jobs:
         # Create pi-star user with sudo access
         adduser -D -s /bin/sh pi-star
         addgroup pi-star wheel
+        # DUMB Star kiosk: seatd hands the display and input to the seat group
+        addgroup -S seat 2>/dev/null || true
+        for g in seat video input; do addgroup pi-star "$g"; done
         echo "pi-star:raspberry" | chpasswd
         echo "%wheel ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/wheel
         passwd -l root
@@ -474,6 +496,28 @@ jobs:
         country=GB
         EOF
 
+    - name: Render the DUMB Star splash
+      run: |
+        # splash.txt: line 1 is the title, line 2 the tagline. Rendered
+        # white on black, 1200x400 (fits a 1280x720 screen or larger), as a
+        # PPM for BusyBox fbsplash; splash.size gives its size for centring.
+        TITLE=$(sed -n 1p overlay/usr/share/dumbstar/splash.txt)
+        TAGLINE=$(sed -n 2p overlay/usr/share/dumbstar/splash.txt)
+        FONTS=/usr/share/fonts/truetype/dejavu
+        mkdir -p /tmp/dumbstar
+        convert -size 1200x400 xc:black \
+          \( -size 1160x190 -background black -fill white \
+             -font "$FONTS/DejaVuSans-Bold.ttf" -gravity center caption:"$TITLE" \) \
+          -gravity north -geometry +0+40 -composite \
+          \( -size 1100x120 -background black -fill '#c8c8c8' \
+             -font "$FONTS/DejaVuSans.ttf" -gravity center caption:"$TAGLINE" \) \
+          -gravity north -geometry +0+250 -composite \
+          -depth 8 ppm:/tmp/dumbstar/splash.ppm
+        echo "1200 400" > /tmp/dumbstar/splash.size
+        head -c 15 /tmp/dumbstar/splash.ppm | head -2
+        # A PNG copy goes with the release assets so the look can be checked
+        convert /tmp/dumbstar/splash.ppm /tmp/dumbstar/splash-preview.png
+
     - name: Apply Pi-Star OS overlay
       run: |
         echo "Applying Pi-Star OS overlay files..."
@@ -492,9 +536,27 @@ jobs:
         sudo chmod +x /mnt/root/usr/local/bin/pistar-*
         sudo mkdir -p /mnt/root/usr/local/lib/pistar-os
         sudo cp overlay/usr/local/lib/pistar-os/bootslot.sh /mnt/root/usr/local/lib/pistar-os/
-        # Graphical-boot sentinel: its presence opts MCP + pistar-splash into
-        # framebuffer output (logo + connect screen on tty7).
-        sudo cp overlay/usr/local/lib/pistar-os/graphical-boot /mnt/root/usr/local/lib/pistar-os/
+        # DUMB Star: no graphical-boot sentinel, so pistar-splash and MCP's
+        # "connect here" screen stay dormant; dumbstar-splash and
+        # dumbstar-kiosk own the HDMI screen (tty7) instead.
+        sudo rm -f /mnt/root/usr/local/lib/pistar-os/graphical-boot
+
+        # Upgrades come from this repository's releases, so each one is a
+        # DUMB Star build too (not the upstream image)
+        sudo sed -i "s|^UPDATE_URL=.*|UPDATE_URL=\"https://github.com/${{ github.repository }}/releases/latest/download\"|" \
+          /mnt/root/etc/pistar-os.conf
+        grep '^UPDATE_URL=' /mnt/root/etc/pistar-os.conf
+
+        # DUMB Star splash (rendered from splash.txt in the step before) and kiosk
+        sudo mkdir -p /mnt/root/usr/share/dumbstar /mnt/root/usr/local/lib/dumbstar
+        sudo cp overlay/usr/share/dumbstar/splash.txt /tmp/dumbstar/splash.ppm /tmp/dumbstar/splash.size \
+          /mnt/root/usr/share/dumbstar/
+        sudo cp overlay/usr/local/lib/dumbstar/kiosk-session overlay/usr/local/lib/dumbstar/kiosk.py \
+          /mnt/root/usr/local/lib/dumbstar/
+        sudo chmod +x /mnt/root/usr/local/lib/dumbstar/kiosk-session
+        sudo cp overlay/etc/conf.d/dumbstar-kiosk /mnt/root/etc/conf.d/
+        sudo cp overlay/etc/init.d/dumbstar-splash overlay/etc/init.d/dumbstar-kiosk /mnt/root/etc/init.d/
+        sudo chmod +x /mnt/root/etc/init.d/dumbstar-*
 
         # Copy init scripts
         sudo cp overlay/etc/init.d/pistar-config /mnt/root/etc/init.d/
@@ -513,6 +575,13 @@ jobs:
         sudo ln -s /etc/init.d/pistar-health-check /mnt/root/etc/runlevels/default/pistar-health-check
         sudo ln -s /etc/init.d/pistar-data-resize /mnt/root/etc/runlevels/boot/pistar-data-resize
 
+        # DUMB Star services. pistar-splash (from the pi-star package) is
+        # taken out of the boot runlevel so only one splash draws.
+        sudo rm -f /mnt/root/etc/runlevels/boot/pistar-splash
+        sudo ln -s /etc/init.d/dumbstar-splash /mnt/root/etc/runlevels/boot/dumbstar-splash
+        sudo ln -sf /etc/init.d/seatd /mnt/root/etc/runlevels/default/seatd
+        sudo ln -s /etc/init.d/dumbstar-kiosk /mnt/root/etc/runlevels/default/dumbstar-kiosk
+
         # Create bind-mount stub directories in rootfs
         sudo mkdir -p /mnt/root/home
         sudo mkdir -p /mnt/root/etc/dropbear
@@ -520,6 +589,16 @@ jobs:
         sudo mkdir -p /mnt/root/data
 
         echo "Overlay applied"
+
+        # Each A/B slot is 1.5 GB; the kiosk adds a few hundred MB. Stop
+        # here, not on a hotspot, if the rootfs no longer fits with room
+        # to spare.
+        df -m /mnt/root
+        avail=$(df -Pm /mnt/root | awk 'NR == 2 { print $4 }')
+        if [ "$avail" -lt 150 ]; then
+          echo "::error::Only ${avail} MB left on the root slot (want at least 150 MB)"
+          exit 1
+        fi
 
     - name: Configure boot partition with A/B slot support
       run: |
@@ -553,6 +632,12 @@ jobs:
         echo "slotA/cmdline.txt: $(cat /mnt/boot/slotA/cmdline.txt)"
         echo "config.txt slot block:"; sed -n '/>>> Pi-Star OS boot slot/,/<<< Pi-Star OS boot slot/p' /mnt/boot/config.txt
         ls /mnt/boot/slotA
+
+        # DUMB Star: no rainbow square at power-on, so the first thing on
+        # the screen is the DUMB Star splash. Upgrades only rewrite the
+        # os_prefix line, so this stays.
+        printf '\n[all]\n# DUMB Star: no firmware rainbow splash\ndisable_splash=1\n' | \
+          sudo tee -a /mnt/boot/config.txt > /dev/null
 
         # Write slot.conf
         sudo cp overlay/boot/firmware/slot.conf /mnt/boot/slot.conf
@@ -710,6 +795,10 @@ jobs:
         # Compressed rootfs size (bytes) so the upgrader can pre-flight the
         # download against the free space on the target.
         ROOTFS_SIZE=$(stat -c%s "/tmp/Pi-Star_OS-${VERSION}.rootfs.tar.xz")
+        # DUMB Star: the upstream Pi-Star OS release this build includes,
+        # so sync-upstream.yml can tell when there is a newer one (this
+        # repository's own tags use the same format, so it is kept in a file)
+        UPSTREAM_RELEASE=$(cat .dumbstar/upstream-release 2>/dev/null || true)
         cat > /tmp/manifest.txt << EOF
         VERSION=${VERSION}
         BUILD_DATE=${BUILD_DATE}
@@ -718,6 +807,7 @@ jobs:
         ROOTFS_SIZE=${ROOTFS_SIZE}
         RASPINE_RELEASE=${RASPINE_RELEASE}
         BUILD_COMMIT=${{ github.sha }}
+        UPSTREAM_RELEASE=${UPSTREAM_RELEASE}
         EOF
 
     - name: Cleanup and unmount
@@ -748,6 +838,7 @@ jobs:
         mv "/tmp/Pi-Star_OS-${VERSION}.rootfs.tar.xz" artifacts/
         mv "/tmp/Pi-Star_OS-${VERSION}.rootfs.tar.xz.sha256" artifacts/
         mv /tmp/manifest.txt artifacts/
+        cp /tmp/dumbstar/splash-preview.png artifacts/
 
         echo "Artifacts:"
         ls -lh artifacts/
@@ -782,10 +873,14 @@ jobs:
           artifacts/Pi-Star_OS-*.rootfs.tar.xz
           artifacts/Pi-Star_OS-*.rootfs.tar.xz.sha256
           artifacts/manifest.txt
+          artifacts/splash-preview.png
         body: |
-          # Pi-Star OS ${{ env.VERSION }}
+          # Pi-Star OS ${{ env.VERSION }} (DUMB Star build)
 
           Built ${{ env.BUILD_DATE }}.
+
+          DUMB Star: Pi-Star OS with the dashboard full-screen on the HDMI
+          monitor and a text boot splash (`splash-preview.png`). See DUMBSTAR.md.
 
           Raspberry Pi OS kernel/firmware with Alpine Linux ${{ env.ALPINE_VERSION }} userland.
           A/B root partition scheme for safe, router-style upgrades.
