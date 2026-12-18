@@ -30,15 +30,15 @@ As of 2026-12-18:
 
 | | |
 |---|---|
-| Latest DUMB Star release | The build after `2026.12.18.3`, with the `kiosk.py` crash fix. Contains upstream `2026.12.12.1` and Pi-Star MCP `2026.12.16-r2`. |
+| Latest DUMB Star release | `2026.12.18.4`. Contains upstream `2026.12.12.1` and Pi-Star MCP `2026.12.16-r2`. |
 | Build | ✅ passes, 11 to 13 minutes |
 | System partition use | 808 MB of 1,476 MB (576 MB free) |
 | Upstream sync | ✅ runs with `SYNC_TOKEN`; the push path has not been used yet |
-| On real hardware | ❌ **dashboard on HDMI not yet seen working.** On a Pi 4, `2026.12.18.3` has a working display driver, but the kiosk crashed as its window opened. The fix is tested in a container only. See [section 6](#6-untested-and-at-risk) |
+| On real hardware | ❌ **dashboard on HDMI not yet seen working.** On a Pi 4, `2026.12.18.3` has a working display driver, but the kiosk crashed as its window opened. `2026.12.18.4` fixes that; tested in containers (x86_64 and emulated armhf) only. See [section 6](#6-untested-and-at-risk) |
 | Target hardware | A friend's Pi 4 with an MMDVM dual HAT. Pi 3, 4 and 5 are supported. |
 
 **Pick up here:** waiting for the Pi 4 result with the `kiosk.py` fix, either
-edited in by hand or from the new image. A card flashed with
+edited in by hand or from `2026.12.18.4`. A card flashed with
 `2026.12.18.3` already has the right `config.txt`, so a dashboard upgrade
 is enough. If the screen is still black, ask for `grep dumbstar-kiosk /var/log/messages | tail -20`, which
 now includes `cage`'s own errors. He logged in with **Ctrl+Alt+F2** on
@@ -538,4 +538,8 @@ Then run the build and check its log for these lines:
   before the window is up aborts `cage` 0.2.1 with `Assertion failed:
   surface->initialized`. With `set_decorated(False)` instead, a test page
   filled the screen in both drawing modes, and the retry worked when the
-  server started late. Not yet confirmed on hardware.
+  server started late. The same packages for armhf, under Docker's ARM
+  emulation (`docker run --privileged --rm tonistiigi/binfmt --install
+  arm`), gave the same crash and the same fixed picture. Build
+  `2026.12.18.4` (`e23ab5a`) passed. Not covered: the Pi's GPU and the real
+  dashboard page. Not yet confirmed on hardware.
