@@ -63,7 +63,9 @@ def main():
     window = Gtk.Window(title="DUMB Star")
     window.add(view)
     window.connect("destroy", Gtk.main_quit)
-    window.fullscreen()
+    # No fullscreen(): asked for before the window is up, it crashes cage
+    # 0.2.1, which fills the screen with the window anyway.
+    window.set_decorated(False)
     window.show_all()
 
     view.load_uri(URL)

@@ -30,19 +30,20 @@ As of 2026-12-18:
 
 | | |
 |---|---|
-| Latest DUMB Star release | `2026.12.18.3`. Contains upstream `2026.12.12.1` and Pi-Star MCP `2026.12.16-r2`. |
+| Latest DUMB Star release | The build after `2026.12.18.3`, with the `kiosk.py` crash fix. Contains upstream `2026.12.12.1` and Pi-Star MCP `2026.12.16-r2`. |
 | Build | ✅ passes, 11 to 13 minutes |
 | System partition use | 808 MB of 1,476 MB (576 MB free) |
 | Upstream sync | ✅ runs with `SYNC_TOKEN`; the push path has not been used yet |
-| On real hardware | ❌ **dashboard on HDMI not yet seen working.** `2026.12.18.2` booted on a Pi 4: splash and login work, the kiosk found no GPU. `2026.12.18.3` should fix that and is untested. See [section 6](#6-untested-and-at-risk) |
+| On real hardware | ❌ **dashboard on HDMI not yet seen working.** On a Pi 4, `2026.12.18.3` has a working display driver, but the kiosk crashed as its window opened. The fix is tested in a container only. See [section 6](#6-untested-and-at-risk) |
 | Target hardware | A friend's Pi 4 with an MMDVM dual HAT. Pi 3, 4 and 5 are supported. |
 
-**Pick up here:** waiting for the Pi 4 result with `2026.12.18.3`, flashed
-fresh (an upgrade keeps the old `config.txt`). If the screen is still
-black, ask for `grep dumbstar-kiosk /var/log/messages | tail -20`, which
-now includes `cage`'s own errors. He logs in with **Ctrl+Alt+F2**:
-Ctrl+Alt+F1 does not work for him, cause unknown (the image runs the same
-getty on tty1 to tty6).
+**Pick up here:** waiting for the Pi 4 result with the `kiosk.py` fix, either
+edited in by hand or from the new image. A card flashed with
+`2026.12.18.3` already has the right `config.txt`, so a dashboard upgrade
+is enough. If the screen is still black, ask for `grep dumbstar-kiosk /var/log/messages | tail -20`, which
+now includes `cage`'s own errors. He logged in with **Ctrl+Alt+F2** on
+`2026.12.18.2`, where Ctrl+Alt+F1 did not work (cause unknown); a photo
+from `2026.12.18.3` shows him logged in on tty1.
 
 Not decided yet: reporting the misplaced `overlay_map.dtb` to RasPINE
 ([details](#configtxt-from-raspios-firmware)).
@@ -192,7 +193,7 @@ Everything is marked **`DUMB Star`** in comments, so
 | `overlay/etc/init.d/dumbstar-splash` | Boot runlevel, after `devfs`: `chvt 7`, quiet printk, clear `/dev/fb0` to black, then `busybox fbsplash` the PPM, centred using `/sys/class/graphics/fb0/virtual_size` |
 | `overlay/etc/init.d/dumbstar-kiosk` | Default runlevel; `supervise-daemon`, `command_user=pi-star`, `respawn_max=0`, `respawn_delay=5`. Needs `seatd`, runs after `pistar-mcp`. Creates `/run/user/<uid>`. |
 | `overlay/usr/local/lib/dumbstar/kiosk-session` | One session: reads `/etc/conf.d/dumbstar-kiosk`, then `~/.dumbstar-kiosk`; the `nokiosk` file on the boot partition and the memory check (both idle instead of exiting, so it is not restarted over and over); GPU or software choice; runs `cage -s -- python3 kiosk.py`; counts quick crashes in `$XDG_RUNTIME_DIR/dumbstar-kiosk.state` and gives up after four |
-| `overlay/usr/local/lib/dumbstar/kiosk.py` | A GTK3 window holding a WebKit2 4.1 `WebView`, full-screen. TLS errors ignored; it only loads `KIOSK_URL`, normally `https://localhost/`. Retries every 5 s on load failure or web process crash. Ignores `NetworkError.CANCELLED`. |
+| `overlay/usr/local/lib/dumbstar/kiosk.py` | A GTK3 window holding a WebKit2 4.1 `WebView`, with no title bar; `cage` makes it fill the screen. Never call `window.fullscreen()` before the window is up: it crashes `cage` 0.2.1 (fixed in its master). TLS errors ignored; it only loads `KIOSK_URL`, normally `https://localhost/`. Retries every 5 s on load failure or web process crash. Ignores `NetworkError.CANCELLED`. |
 | `overlay/etc/conf.d/dumbstar-kiosk` | Default settings. Users override in `/home/pi-star/.dumbstar-kiosk`, because `/etc/conf.d` is not persisted. |
 
 ### Changes to `build.yml`, in file order
@@ -327,14 +328,15 @@ Check these on the first test boot.
   `fbida-fbi` (`fbi -T 7 -d /dev/fb0 --noverbose -a`), which keeps
   running and must be killed when the kiosk starts.
 - [ ] The splash is centred and not overwritten by console text.
-- [ ] On a Pi 4, `/dev/dri` exists and `lsmod` lists `vc4` (the overlay
-  fix in `2026.12.18.3`).
+- [x] On a Pi 4, `/dev/dri` exists and `lsmod` lists `vc4` (the overlay
+  fix in `2026.12.18.3`). `cage` set the monitor to 1920x1080.
 - [ ] With `libudev-zero`, `cage` finds the DRM card and libinput finds
   the keyboard and mouse; MMDVMHost still opens the HAT's serial port.
 - [x] (Pi 4) After four quick crashes the kiosk idles and a console login
   works (on tty2).
 - [ ] `nokiosk` on the boot partition keeps the kiosk off.
-- [ ] Ctrl+Alt+F1 gives a login. It did not on the Pi 4; Ctrl+Alt+F2 did.
+- [ ] Ctrl+Alt+F1 gives a login. On the Pi 4 it did not with
+  `2026.12.18.2`; with `2026.12.18.3`, tty1 had a working login.
 - [ ] `seatd` + `cage` start on tty7 as `pi-star`. On the Pi 4, `cage` run
   by hand as `pi-star` got its seat from `seatd`. Things to check:
   - `seatd`'s conf.d group setting
@@ -528,4 +530,12 @@ Then run the build and check its log for these lines:
   Pi 5 overlays in `config.txt`, and send `cage`'s errors to syslog. A
   later photo confirmed the diagnosis: no `/dev/dri`, no `vc4` module,
   and `cage` reporting "Found 0 GPUs". Build `2026.12.18.3` (`1615ba2`)
-  passed. The fix is not yet confirmed on hardware.
+  passed.
+- **2026-12-18, third report (same Pi 4, `2026.12.18.3`):** the display
+  driver works (`/dev/dri`, `vc4`, 1920x1080), and an arrow blinked a few
+  times before the screen went black. Reproduced in an x86_64 Alpine 3.23
+  container with `cage` on its headless backend: `window.fullscreen()`
+  before the window is up aborts `cage` 0.2.1 with `Assertion failed:
+  surface->initialized`. With `set_decorated(False)` instead, a test page
+  filled the screen in both drawing modes, and the retry worked when the
+  server started late. Not yet confirmed on hardware.
