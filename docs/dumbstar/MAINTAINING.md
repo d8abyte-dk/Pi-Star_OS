@@ -30,12 +30,22 @@ As of 2026-12-18:
 
 | | |
 |---|---|
-| Latest DUMB Star release | `2026.12.18.1` (first build). Contains upstream `2026.12.12.1` and Pi-Star MCP `2026.12.16-r2`. |
-| Build | ✅ passes, about 13 minutes |
+| Latest DUMB Star release | `2026.12.18.3`. Contains upstream `2026.12.12.1` and Pi-Star MCP `2026.12.16-r2`. |
+| Build | ✅ passes, 11 to 13 minutes |
 | System partition use | 808 MB of 1,476 MB (576 MB free) |
 | Upstream sync | ✅ runs with `SYNC_TOKEN`; the push path has not been used yet |
-| On real hardware | ❌ **not yet tested**: see [section 6](#6-untested-and-at-risk) |
-| Target hardware | The user's Pi, believed to be a Pi 4 (not confirmed). Pi 3, 4 and 5 are supported. |
+| On real hardware | ❌ **dashboard on HDMI not yet seen working.** `2026.12.18.2` booted on a Pi 4: splash and login work, the kiosk found no GPU. `2026.12.18.3` should fix that and is untested. See [section 6](#6-untested-and-at-risk) |
+| Target hardware | A friend's Pi 4 with an MMDVM dual HAT. Pi 3, 4 and 5 are supported. |
+
+**Pick up here:** waiting for the Pi 4 result with `2026.12.18.3`, flashed
+fresh (an upgrade keeps the old `config.txt`). If the screen is still
+black, ask for `grep dumbstar-kiosk /var/log/messages | tail -20`, which
+now includes `cage`'s own errors. He logs in with **Ctrl+Alt+F2**:
+Ctrl+Alt+F1 does not work for him, cause unknown (the image runs the same
+getty on tty1 to tty6).
+
+Not decided yet: reporting the misplaced `overlay_map.dtb` to RasPINE
+([details](#configtxt-from-raspios-firmware)).
 
 ## 2. Accounts, repositories and secrets
 
@@ -312,22 +322,27 @@ starts it with `gh workflow run`.
 ### Not yet seen working on hardware
 Check these on the first test boot.
 
-- [ ] `busybox fbsplash` draws the PPM. The applet name is in Alpine's
+- [x] (Pi 4) `busybox fbsplash` draws the PPM. The applet name is in Alpine's
   BusyBox binary but has not been run. Fallback: switch to
   `fbida-fbi` (`fbi -T 7 -d /dev/fb0 --noverbose -a`), which keeps
   running and must be killed when the kiosk starts.
 - [ ] The splash is centred and not overwritten by console text.
+- [ ] On a Pi 4, `/dev/dri` exists and `lsmod` lists `vc4` (the overlay
+  fix in `2026.12.18.3`).
 - [ ] With `libudev-zero`, `cage` finds the DRM card and libinput finds
   the keyboard and mouse; MMDVMHost still opens the HAT's serial port.
-- [ ] After four quick crashes the kiosk idles and Ctrl+Alt+F1 logs in
-  normally; `nokiosk` on the boot partition keeps it off.
-- [ ] `seatd` + `cage` start on tty7 as `pi-star`. Things to check:
+- [x] (Pi 4) After four quick crashes the kiosk idles and a console login
+  works (on tty2).
+- [ ] `nokiosk` on the boot partition keeps the kiosk off.
+- [ ] Ctrl+Alt+F1 gives a login. It did not on the Pi 4; Ctrl+Alt+F2 did.
+- [ ] `seatd` + `cage` start on tty7 as `pi-star`. On the Pi 4, `cage` run
+  by hand as `pi-star` got its seat from `seatd`. Things to check:
   - `seatd`'s conf.d group setting
   - whether `supervise-daemon` passes the environment through
     (`kiosk-session` resets `HOME` and `XDG_RUNTIME_DIR` itself, just in
     case)
 - [ ] WebKit on the GPU (v3d) on Pi 4/5; vc4 under fkms on Pi 3.
-- [ ] The software fallback triggers and works.
+- [ ] The software fallback works. (It triggers: seen on the Pi 4.)
 - [ ] `set_tls_errors_policy(IGNORE)` lets the self-signed dashboard load.
 - [ ] Keyboard and mouse, Ctrl+Alt+F1 and F7 (`cage -s`), and the
   keyboard layout (`XKB_DEFAULT_LAYOUT`).
@@ -478,8 +493,9 @@ Then run the build and check its log for these lines:
 - **Moving existing upstream hotspots to DUMB Star in place**, without
   reflashing: point `UPDATE_URL` at this fork on the Pi and run
   `pistar-upgrade --install`. It should work in principle because
-  `config.txt` is shared, except that `disable_splash=1` would be missing.
-  Untested.
+  `config.txt` is shared, except that `disable_splash=1` and the Pi 4/5
+  overlay names would be missing, so the kiosk would stay black on a Pi 4
+  or 5 until `config.txt` is edited. Untested.
 
 ---
 
@@ -509,5 +525,7 @@ Then run the build and check its log for these lines:
   time wlroots waits for a DRM device. Missing udev data was not the
   cause. The released image showed the misplaced `overlay_map.dtb`
   ([config.txt](#configtxt-from-raspios-firmware)). Fix: name the Pi 4 and
-  Pi 5 overlays in `config.txt`, and send `cage`'s errors to syslog. Not
-  yet confirmed on hardware.
+  Pi 5 overlays in `config.txt`, and send `cage`'s errors to syslog. A
+  later photo confirmed the diagnosis: no `/dev/dri`, no `vc4` module,
+  and `cage` reporting "Found 0 GPUs". Build `2026.12.18.3` (`1615ba2`)
+  passed. The fix is not yet confirmed on hardware.
