@@ -880,7 +880,7 @@ jobs:
           Built ${{ env.BUILD_DATE }}.
 
           DUMB Star: Pi-Star OS with the dashboard full-screen on the HDMI
-          monitor and a text boot splash (`splash-preview.png`). See DUMBSTAR.md.
+          monitor and a text boot splash (`splash-preview.png`). See .github/README.md.
 
           Raspberry Pi OS kernel/firmware with Alpine Linux ${{ env.ALPINE_VERSION }} userland.
           A/B root partition scheme for safe, router-style upgrades.
