@@ -26,24 +26,22 @@ For what DUMB Star is and how to install it, see the
 
 ## 1. Status
 
-As of 2026-12-18:
+As of 2026-12-19:
 
 | | |
 |---|---|
-| Latest DUMB Star release | `2026.12.18.4`. Contains upstream `2026.12.12.1` and Pi-Star MCP `2026.12.16-r2`. |
+| Latest DUMB Star release | `2026.12.19.1`. Contains upstream `2026.12.12.1` and Pi-Star MCP `2026.12.19-r4`. |
 | Build | ✅ passes, 11 to 13 minutes |
-| System partition use | 808 MB of 1,476 MB (576 MB free) |
+| System partition use | 807 MB of 1,476 MB (576 MB free) |
 | Upstream sync | ✅ runs with `SYNC_TOKEN`; the push path has not been used yet |
-| On real hardware | ❌ **dashboard on HDMI not yet seen working.** On a Pi 4, `2026.12.18.3` has a working display driver, but the kiosk crashed as its window opened. `2026.12.18.4` fixes that; tested in containers (x86_64 and emulated armhf) only. See [section 6](#6-untested-and-at-risk) |
+| On real hardware | ✅ **dashboard on HDMI works on a Pi 4** with `2026.12.18.4`: normal page, live DMR calls. After several hours it was found half-loaded; the fix is tested in a container only. See [section 12](#12-history) |
 | Target hardware | A friend's Pi 4 with an MMDVM dual HAT. Pi 3, 4 and 5 are supported. |
 
-**Pick up here:** waiting for the Pi 4 result with the `kiosk.py` fix, either
-edited in by hand or from `2026.12.18.4`. A card flashed with
-`2026.12.18.3` already has the right `config.txt`, so a dashboard upgrade
-is enough. If the screen is still black, ask for `grep dumbstar-kiosk /var/log/messages | tail -20`, which
-now includes `cage`'s own errors. He logged in with **Ctrl+Alt+F2** on
-`2026.12.18.2`, where Ctrl+Alt+F1 did not work (cause unknown); a photo
-from `2026.12.18.3` shows him logged in on tty1.
+**Pick up here:** waiting to hear whether the dashboard stays up for a day
+on the Pi 4 with the half-loaded page fix. What made the page reload there
+is not known. If it happens again, ask for a photo of
+`tail -40 /var/log/messages` before he restarts the Pi: the log is in
+memory, so a restart erases it. He logs in with **Ctrl+Alt+F2**.
 
 Not decided yet: reporting the misplaced `overlay_map.dtb` to RasPINE
 ([details](#configtxt-from-raspios-firmware)).
@@ -330,14 +328,15 @@ Check these on the first test boot.
 - [ ] The splash is centred and not overwritten by console text.
 - [x] On a Pi 4, `/dev/dri` exists and `lsmod` lists `vc4` (the overlay
   fix in `2026.12.18.3`). `cage` set the monitor to 1920x1080.
-- [ ] With `libudev-zero`, `cage` finds the DRM card and libinput finds
-  the keyboard and mouse; MMDVMHost still opens the HAT's serial port.
+- [ ] With `libudev-zero`, libinput finds the keyboard and mouse, and
+  MMDVMHost still opens the HAT's serial port. (Pi 4: `cage` finds the DRM
+  card, and the dashboard shows DMR calls from the network.)
 - [x] (Pi 4) After four quick crashes the kiosk idles and a console login
   works (on tty2).
 - [ ] `nokiosk` on the boot partition keeps the kiosk off.
 - [ ] Ctrl+Alt+F1 gives a login. On the Pi 4 it did not with
   `2026.12.18.2`; with `2026.12.18.3`, tty1 had a working login.
-- [ ] `seatd` + `cage` start on tty7 as `pi-star`. On the Pi 4, `cage` run
+- [x] (Pi 4) `seatd` + `cage` start on tty7 as `pi-star`. On the Pi 4, `cage` run
   by hand as `pi-star` got its seat from `seatd`. Things to check:
   - `seatd`'s conf.d group setting
   - whether `supervise-daemon` passes the environment through
@@ -345,7 +344,10 @@ Check these on the first test boot.
     case)
 - [ ] WebKit on the GPU (v3d) on Pi 4/5; vc4 under fkms on Pi 3.
 - [ ] The software fallback works. (It triggers: seen on the Pi 4.)
-- [ ] `set_tls_errors_policy(IGNORE)` lets the self-signed dashboard load.
+- [x] (Pi 4) `set_tls_errors_policy(IGNORE)` lets the self-signed dashboard
+  load.
+- [ ] A dashboard that comes back half-loaded reloads itself. Covers dropped
+  connections only, not error replies (HTTP 5xx).
 - [ ] Keyboard and mouse, Ctrl+Alt+F1 and F7 (`cage -s`), and the
   keyboard layout (`XKB_DEFAULT_LAYOUT`).
 - [ ] Speed and memory use on a Pi 3 with 1 GB.
@@ -543,3 +545,13 @@ Then run the build and check its log for these lines:
   arm`), gave the same crash and the same fixed picture. Build
   `2026.12.18.4` (`e23ab5a`) passed. Not covered: the Pi's GPU and the real
   dashboard page. Not yet confirmed on hardware.
+- **2026-12-19, fourth report (same Pi 4, `2026.12.18.4`):** the dashboard
+  works on HDMI. After several hours the screen showed the page with no
+  logo, theme or live data: the HTML had arrived, but not its styles,
+  scripts and images. `kiosk.py` only retried when the page itself failed.
+  Reproduced in a container by dropping those connections during a reload;
+  the old script stayed stuck, and the new one reloaded every 5 s until the
+  page was complete, with no extra reloads for a missing image or failed
+  polling. Why the page reloaded is not confirmed; MCP restarting for an
+  update is the suspect (four `pi-star` packages came out that day).
+  Build `2026.12.19.1` (`400d984`) passed. Not yet confirmed on hardware.
