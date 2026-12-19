@@ -54,10 +54,31 @@ def main():
         retry_later()
         return True
 
+    # The page can arrive while its styles, scripts or images do not (the
+    # dashboard restarting under it): it would stay half-drawn, so load it again.
+    incomplete = {"page": False}
+
+    def on_resource_failed(_resource, error):
+        if not error.matches(
+            WebKit2.network_error_quark(), WebKit2.NetworkError.CANCELLED
+        ):
+            incomplete["page"] = True
+
+    def on_resource_load_started(_view, resource, _request):
+        resource.connect("failed", on_resource_failed)
+
+    def on_load_changed(_view, event):
+        if event == WebKit2.LoadEvent.STARTED:
+            incomplete["page"] = False
+        elif event == WebKit2.LoadEvent.FINISHED and incomplete["page"]:
+            retry_later()
+
     def on_web_process_terminated(_view, _reason):
         retry_later()
 
     view.connect("load-failed", on_load_failed)
+    view.connect("resource-load-started", on_resource_load_started)
+    view.connect("load-changed", on_load_changed)
     view.connect("web-process-terminated", on_web_process_terminated)
 
     window = Gtk.Window(title="DUMB Star")
