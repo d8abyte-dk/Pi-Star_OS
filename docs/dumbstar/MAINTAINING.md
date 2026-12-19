@@ -43,8 +43,9 @@ is not known. If it happens again, ask for a photo of
 `tail -40 /var/log/messages` before he restarts the Pi: the log is in
 memory, so a restart erases it. He logs in with **Ctrl+Alt+F2**.
 
-Not decided yet: reporting the misplaced `overlay_map.dtb` to RasPINE
-([details](#configtxt-from-raspios-firmware)).
+**Scope (decided 2026-12-19):** a private build for one person, the friend
+with the Pi 4. Fixes are for his use only. Don't report anything upstream or
+to anyone else.
 
 ## 2. Accounts, repositories and secrets
 
