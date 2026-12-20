@@ -16,8 +16,16 @@ KIOSK_KEYMAP=us
 # shellcheck disable=SC1090
 [ -r "$HOME/.dumbstar-kiosk" ] && . "$HOME/.dumbstar-kiosk"
 
+# /var/log is in memory. This log is on the data partition, so it is still
+# there after a reboot or an upgrade: "cat kiosk.log" after logging in.
+export KIOSK_LOG="$HOME/kiosk.log"
+if [ -f "$KIOSK_LOG" ]; then
+	recent=$(tail -n 500 "$KIOSK_LOG") && printf '%s\n' "$recent" > "$KIOSK_LOG"
+fi
+
 log() {
 	logger -t dumbstar-kiosk -p daemon.notice "$*" 2>/dev/null || true
+	echo "$(date '+%m-%d %H:%M:%S') $*" >> "$KIOSK_LOG"
 }
 
 # idle - stay up without a kiosk, so supervise-daemon does not keep

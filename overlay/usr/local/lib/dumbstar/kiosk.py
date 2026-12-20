@@ -6,7 +6,10 @@ browser window; there is no address bar, so it stays on the dashboard.
 While the dashboard is not answering yet (early in boot), it retries.
 """
 
+import glob
 import os
+import time
+from urllib.parse import urlsplit
 
 import gi
 
@@ -16,7 +19,38 @@ from gi.repository import GLib, Gtk, WebKit2  # noqa: E402
 
 URL = os.environ.get("KIOSK_URL", "https://localhost/")
 RETRY_SECONDS = 5
+LOAD_SECONDS = 30  # a page still loading after this is stuck
+MAX_INCOMPLETE = 12  # incomplete loads in a row before starting a new browser
 SOFTWARE = os.environ.get("KIOSK_SOFTWARE") == "1"
+
+
+def log(text):
+    """Add a line to the log that survives a reboot (see kiosk-session)."""
+    try:
+        with open(os.environ.get("KIOSK_LOG", "/dev/null"), "a") as f:
+            f.write(time.strftime("%m-%d %H:%M:%S ") + text + "\n")
+    except OSError:
+        pass
+
+
+def log_memory():
+    """Log free memory, and the memory and open files of each kiosk process."""
+    with open("/proc/meminfo") as f:
+        free = next(int(x.split()[1]) // 1024 for x in f if x.startswith("MemAvailable"))
+    parts = [f"free {free} MB"]
+    for proc in glob.glob("/proc/[0-9]*"):
+        try:
+            with open(proc + "/comm") as f:
+                name = f.read().strip()
+            if name != "cage" and not name.startswith(("WebKit", "python3")):
+                continue
+            with open(proc + "/status") as f:
+                rss = next(int(x.split()[1]) // 1024 for x in f if x.startswith("VmRSS"))
+            parts.append(f"{name} {rss} MB {len(os.listdir(proc + '/fd'))} files")
+        except (OSError, StopIteration):
+            continue
+    log("memory: " + ", ".join(parts))
+    return True
 
 
 def main():
@@ -35,45 +69,100 @@ def main():
             WebKit2.HardwareAccelerationPolicy.NEVER
         )
 
-    pending = {"retry": False}
+    # retry: a reload is scheduled; timer: the stuck-page timer, set while a
+    # page loads; failed: pieces of that page that did not arrive;
+    # incomplete: loads in a row that did not bring the whole page;
+    # down: the dashboard is not answering at all
+    state = {"retry": False, "timer": 0, "failed": [], "incomplete": 0, "down": False}
 
     def reload():
-        pending["retry"] = False
+        state["retry"] = False
         view.load_uri(URL)
         return False
 
     def retry_later():
-        if not pending["retry"]:
-            pending["retry"] = True
+        if not state["retry"]:
+            state["retry"] = True
             GLib.timeout_add_seconds(RETRY_SECONDS, reload)
+
+    def stop_timer():
+        if state["timer"]:
+            GLib.source_remove(state["timer"])
+            state["timer"] = 0
+
+    # The page can arrive while its styles, scripts or images do not, or
+    # never finish loading: it would stay half-drawn, so load it again. If
+    # that keeps failing, the browser itself may be at fault: start a new one.
+    def incomplete(why):
+        state["incomplete"] += 1
+        if state["incomplete"] == 1:
+            log("page incomplete, reloading: " + why)
+        if state["incomplete"] >= MAX_INCOMPLETE:
+            log("page still incomplete, restarting the browser: " + why)
+            Gtk.main_quit()
+        else:
+            retry_later()
+
+    def on_stuck():
+        state["timer"] = 0
+        failed = state["failed"]
+        incomplete(f"still loading after {LOAD_SECONDS}s, {len(failed)} failed {failed[:1]}")
+        return False
 
     def on_load_failed(_view, _event, _uri, error):
         # A load interrupted by another navigation is not a failure.
         if error.matches(WebKit2.network_error_quark(), WebKit2.NetworkError.CANCELLED):
             return False
+        stop_timer()
+        if not state["down"]:
+            log("dashboard not answering: " + error.message)
+        state["down"] = True
         retry_later()
         return True
 
-    # The page can arrive while its styles, scripts or images do not (the
-    # dashboard restarting under it): it would stay half-drawn, so load it again.
-    incomplete = {"page": False}
-
-    def on_resource_failed(_resource, error):
-        if not error.matches(
+    def on_resource_failed(resource, error):
+        if state["timer"] and not error.matches(
             WebKit2.network_error_quark(), WebKit2.NetworkError.CANCELLED
         ):
-            incomplete["page"] = True
+            state["failed"].append(f"{resource.get_uri()}: {error.message}")
+
+    # While it starts, the dashboard answers every request, also those for
+    # styles, scripts and images, with its "starting" page and status 200.
+    def on_resource_finished(resource):
+        response = resource.get_response()
+        if not state["timer"] or not response:
+            return
+        uri, status = resource.get_uri(), response.get_status_code()
+        if status >= 500:
+            state["failed"].append(f"{uri}: HTTP {status}")
+        elif response.get_mime_type() == "text/html" and urlsplit(uri).path.endswith(
+            (".css", ".js", ".png", ".svg", ".woff2")
+        ):
+            state["failed"].append(f"{uri}: got a web page instead")
 
     def on_resource_load_started(_view, resource, _request):
         resource.connect("failed", on_resource_failed)
+        resource.connect("finished", on_resource_finished)
 
     def on_load_changed(_view, event):
         if event == WebKit2.LoadEvent.STARTED:
-            incomplete["page"] = False
-        elif event == WebKit2.LoadEvent.FINISHED and incomplete["page"]:
-            retry_later()
+            stop_timer()
+            state["failed"] = []
+            state["timer"] = GLib.timeout_add_seconds(LOAD_SECONDS, on_stuck)
+        elif event == WebKit2.LoadEvent.FINISHED and state["timer"]:
+            stop_timer()
+            failed = state["failed"]
+            if failed:
+                incomplete(f"{len(failed)} failed, first {failed[0]}")
+            else:
+                log(f"page loaded: {view.get_uri()}")
+                state["incomplete"] = 0
+                state["down"] = False
 
-    def on_web_process_terminated(_view, _reason):
+    def on_web_process_terminated(_view, reason):
+        stop_timer()
+        log("browser page process ended: " + reason.value_nick)
+        log_memory()
         retry_later()
 
     view.connect("load-failed", on_load_failed)
@@ -89,6 +178,8 @@ def main():
     window.set_decorated(False)
     window.show_all()
 
+    log_memory()
+    GLib.timeout_add_seconds(3600, log_memory)
     view.load_uri(URL)
     Gtk.main()
 
