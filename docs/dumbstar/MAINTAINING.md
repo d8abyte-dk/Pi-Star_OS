@@ -34,14 +34,14 @@ As of 2026-12-20:
 | Build | ✅ passes, 11 to 13 minutes |
 | System partition use | 808 MB of 1,476 MB (576 MB free) |
 | Upstream sync | ✅ runs with `SYNC_TOKEN`; the push path has not been used yet |
-| On real hardware | ✅ **dashboard on HDMI works on a Pi 4** with `2026.12.18.4`: normal page, live DMR calls. Not confirmed that he ever ran a release newer than `2026.12.18.4`. After several hours the page was found half-loaded, twice; the wider fix is tested against the real dashboard in a container only. See [section 12](#12-history) |
+| On real hardware | ✅ **dashboard on HDMI works on a Pi 4** with `2026.12.18.4`: normal page, live DMR calls. He has never run a release newer than `2026.12.18.4`. After several hours the page was found half-loaded, twice; the wider fix is tested against the real dashboard in a container only. See [section 12](#12-history) |
 | Target hardware | A friend's Pi 4 with an MMDVM dual HAT. Pi 3, 4 and 5 are supported. |
 
 **Pick up here:** the browser's page process crashes about every 70 minutes on
-the Pi 4 (sixth report, [section 12](#12-history)). Waiting for two things from
-him: the version he is running (he had no `kiosk.log`, so it was older than
-`2026.12.20.1` or had rolled back), and whether a theme without animation stops the
-crashes. `cat kiosk.log` shows them as "browser page process ended".
+the Pi 4 (sixth report, [section 12](#12-history)). He is still on
+`2026.12.18.4`, so none of the half-loaded page fixes have run on his Pi.
+Waiting for him to press **Upgrade Pi-Star OS** and reboot, then to say
+whether a theme without animation stops the crashes. `cat kiosk.log` shows them as "browser page process ended".
 
 **Scope (decided 2026-12-19):** a private build for one person, the friend
 with the Pi 4. Fixes are for his use only. Don't report anything upstream or
@@ -592,3 +592,6 @@ Then run the build and check its log for these lines:
   theme: 108% of a desktop PC core at 1280x720, against 10% with Default
   Light. If he wants to keep the theme: raise `vm.max_map_count` and start a
   new page process every few hours.
+- **2026-12-20, correction:** the Updates page on his Pi says
+  `2026.12.18.4`. The fourth, fifth and sixth reports are all from that
+  release; the fifth entry's "upgrading works" and "`2026.12.19.1`" are wrong.
