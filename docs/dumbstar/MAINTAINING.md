@@ -26,23 +26,22 @@ For what DUMB Star is and how to install it, see the
 
 ## 1. Status
 
-As of 2026-12-19:
+As of 2026-12-20:
 
 | | |
 |---|---|
-| Latest DUMB Star release | `2026.12.20.1`. Contains upstream `2026.12.12.1` and Pi-Star MCP `2026.12.19-r6`. |
+| Latest DUMB Star release | `2026.12.20.2`, built by the daily sync. Contains upstream `2026.12.19.1`. |
 | Build | ✅ passes, 11 to 13 minutes |
 | System partition use | 808 MB of 1,476 MB (576 MB free) |
 | Upstream sync | ✅ runs with `SYNC_TOKEN`; the push path has not been used yet |
 | On real hardware | ✅ **dashboard on HDMI works on a Pi 4** with `2026.12.18.4`: normal page, live DMR calls. The dashboard's own update button works. After several hours the page was found half-loaded, again with `2026.12.19.1`; the wider fix is tested against the real dashboard in a container only. See [section 12](#12-history) |
 | Target hardware | A friend's Pi 4 with an MMDVM dual HAT. Pi 3, 4 and 5 are supported. |
 
-**Pick up here:** waiting to hear whether the dashboard stays up for a day
-on the Pi 4 with the wider half-loaded page fix. Either way, ask for a photo
-of `cat kiosk.log` after he logs in (**Ctrl+Alt+F2**). It survives restarts
-and shows each page load, what failed, browser crashes and hourly memory
-use. Look for "browser page process ended" and for WebKitWebProcess memory
-that keeps rising: that would be what starts the reload.
+**Pick up here:** the browser's page process crashes about every 70 minutes on
+the Pi 4 (sixth report, [section 12](#12-history)). Waiting for two things from
+him: the version he is running (he had no `kiosk.log`, so it was older than
+`2026.12.20.1` or had rolled back), and whether a theme without animation stops the
+crashes. `cat kiosk.log` shows them as "browser page process ended".
 
 **Scope (decided 2026-12-19):** a private build for one person, the friend
 with the Pi 4. Fixes are for his use only. Don't report anything upstream or
@@ -578,3 +577,16 @@ Then run the build and check its log for these lines:
   drawing it stayed flat. Too short to call a leak. `~/kiosk.log` was added
   to find out.
   Build `2026.12.20.1` (`a186e53`) passed. Not yet confirmed on hardware.
+- **2026-12-20, sixth report (same Pi 4, no `kiosk.log`, so not yet on
+  `2026.12.20.1`):** `/var/log/messages` shows `mmap of bo 60798 (... size
+  4096) failed` at 07:32, 08:41, 09:52 and 11:11. The text is in Mesa's
+  driver (`libgallium`, 25.2.7). `cage` kept running, so it is WebKit's page
+  process that dies, and `kiosk.py` then reloads the page: this is what
+  starts the half-loaded screen. Likely cause: GPU buffers of 4 KB pile up,
+  each one mapped, until the process reaches the kernel's default limit of
+  65,530 mappings (the image does not change `vm.max_map_count`). Suspected
+  source: the Christmas theme's constant animation. Neither is proven; there
+  is no Pi GPU to test on here. Software drawing is no way out for that
+  theme: 108% of a desktop PC core at 1280x720, against 10% with Default
+  Light. If he wants to keep the theme: raise `vm.max_map_count` and start a
+  new page process every few hours.
