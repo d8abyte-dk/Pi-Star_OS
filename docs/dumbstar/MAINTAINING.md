@@ -34,7 +34,7 @@ As of 2026-12-20:
 | Build | ✅ passes, 11 to 13 minutes |
 | System partition use | 808 MB of 1,476 MB (576 MB free) |
 | Upstream sync | ✅ runs with `SYNC_TOKEN`; the push path has not been used yet |
-| On real hardware | ✅ **dashboard on HDMI works on a Pi 4** with `2026.12.18.4`: normal page, live DMR calls. The dashboard's own update button works. After several hours the page was found half-loaded, again with `2026.12.19.1`; the wider fix is tested against the real dashboard in a container only. See [section 12](#12-history) |
+| On real hardware | ✅ **dashboard on HDMI works on a Pi 4** with `2026.12.18.4`: normal page, live DMR calls. Not confirmed that he ever ran a release newer than `2026.12.18.4`. After several hours the page was found half-loaded, twice; the wider fix is tested against the real dashboard in a container only. See [section 12](#12-history) |
 | Target hardware | A friend's Pi 4 with an MMDVM dual HAT. Pi 3, 4 and 5 are supported. |
 
 **Pick up here:** the browser's page process crashes about every 70 minutes on
@@ -354,9 +354,11 @@ Check these on the first test boot.
 - [ ] Speed and memory use on a Pi 3 with 1 GB.
 - [ ] Pi 5 has two DRM cards (v3d and vc4); wlroots should pick the one
   that can drive a display.
-- [x] (Pi 4) An upgrade from one DUMB Star release to the next through the
-  dashboard (`2026.12.18.4` to `2026.12.19.1`), so MCP's update check does
-  use this fork's `UPDATE_URL`.
+- [ ] An upgrade from one DUMB Star release to the next through the
+  dashboard. Reported as working on the Pi 4, but he may have pressed
+  **Update Packages**, which never installs a DUMB Star release. The right
+  button is **Upgrade Pi-Star OS**, then a reboot. The **Admin → Updates**
+  page shows the running version and both slots; so does `pistar-slot-info`.
 - [ ] The sync's **push**: the first real merge happens on the next
   upstream release.
 
