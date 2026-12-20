@@ -233,6 +233,7 @@ the release, then upgrade the hotspot.
 | Problem | What to do |
 |---|---|
 | Monitor stays on the splash | Wait a minute after boot. Then, on the console (Ctrl+Alt+F1), run `rc-service dumbstar-kiosk status` and `grep dumbstar-kiosk /var/log/messages`. On a Pi Zero, 1 or 2 this is expected (not enough memory). |
+| Dashboard comes back plain, with no logo or live data | It should reload itself within a minute. If it does not, restart the Pi, log in and run `cat kiosk.log`: it shows what failed. |
 | Dashboard display is slow or glitchy | Set `KIOSK_RENDERER=software` (or `gpu`) in `~/.dumbstar-kiosk` and restart the service. |
 | Wrong keyboard layout | Set `KIOSK_KEYMAP` (for example `gb`) in `~/.dumbstar-kiosk`. |
 | The screen flickers between two pictures | MMDVM-Display may be set to drive the HDMI screen. Use a Nextion or OLED display for it, or none. |

@@ -30,18 +30,19 @@ As of 2026-12-19:
 
 | | |
 |---|---|
-| Latest DUMB Star release | `2026.12.19.1`. Contains upstream `2026.12.12.1` and Pi-Star MCP `2026.12.19-r4`. |
+| Latest DUMB Star release | `2026.12.20.1`. Contains upstream `2026.12.12.1` and Pi-Star MCP `2026.12.19-r6`. |
 | Build | ✅ passes, 11 to 13 minutes |
-| System partition use | 807 MB of 1,476 MB (576 MB free) |
+| System partition use | 808 MB of 1,476 MB (576 MB free) |
 | Upstream sync | ✅ runs with `SYNC_TOKEN`; the push path has not been used yet |
-| On real hardware | ✅ **dashboard on HDMI works on a Pi 4** with `2026.12.18.4`: normal page, live DMR calls. After several hours it was found half-loaded; the fix is tested in a container only. See [section 12](#12-history) |
+| On real hardware | ✅ **dashboard on HDMI works on a Pi 4** with `2026.12.18.4`: normal page, live DMR calls. The dashboard's own update button works. After several hours the page was found half-loaded, again with `2026.12.19.1`; the wider fix is tested against the real dashboard in a container only. See [section 12](#12-history) |
 | Target hardware | A friend's Pi 4 with an MMDVM dual HAT. Pi 3, 4 and 5 are supported. |
 
 **Pick up here:** waiting to hear whether the dashboard stays up for a day
-on the Pi 4 with the half-loaded page fix. What made the page reload there
-is not known. If it happens again, ask for a photo of
-`tail -40 /var/log/messages` before he restarts the Pi: the log is in
-memory, so a restart erases it. He logs in with **Ctrl+Alt+F2**.
+on the Pi 4 with the wider half-loaded page fix. Either way, ask for a photo
+of `cat kiosk.log` after he logs in (**Ctrl+Alt+F2**). It survives restarts
+and shows each page load, what failed, browser crashes and hourly memory
+use. Look for "browser page process ended" and for WebKitWebProcess memory
+that keeps rising: that would be what starts the reload.
 
 **Scope (decided 2026-12-19):** a private build for one person, the friend
 with the Pi 4. Fixes are for his use only. Don't report anything upstream or
@@ -347,18 +348,16 @@ Check these on the first test boot.
 - [ ] The software fallback works. (It triggers: seen on the Pi 4.)
 - [x] (Pi 4) `set_tls_errors_policy(IGNORE)` lets the self-signed dashboard
   load.
-- [ ] A dashboard that comes back half-loaded reloads itself. Covers dropped
-  connections only, not error replies (HTTP 5xx).
+- [ ] A dashboard that comes back half-loaded reloads itself (all the cases
+  in [section 12](#12-history), tested in a container).
 - [ ] Keyboard and mouse, Ctrl+Alt+F1 and F7 (`cage -s`), and the
   keyboard layout (`XKB_DEFAULT_LAYOUT`).
 - [ ] Speed and memory use on a Pi 3 with 1 GB.
 - [ ] Pi 5 has two DRM cards (v3d and vc4); wlroots should pick the one
   that can drive a display.
-- [ ] An upgrade from one DUMB Star release to the next through the
-  dashboard, with the kiosk back after the reboot and the health check
-  passing.
-- [ ] Whether MCP's update check really uses `pistar-upgrade` and
-  `UPDATE_URL`. This was inferred from strings in the binary.
+- [x] (Pi 4) An upgrade from one DUMB Star release to the next through the
+  dashboard (`2026.12.18.4` to `2026.12.19.1`), so MCP's update check does
+  use this fork's `UPDATE_URL`.
 - [ ] The sync's **push**: the first real merge happens on the next
   upstream release.
 
@@ -439,6 +438,7 @@ Get a console with **Ctrl+Alt+F1** and log in as `pi-star`, or use SSH if
 it's on.
 
 ```sh
+cat ~/kiosk.log                             # page loads, failures, crashes, hourly memory; survives reboots
 rc-status                                   # are seatd, dumbstar-kiosk and pistar-mcp started?
 rc-service dumbstar-kiosk status
 grep dumbstar /var/log/messages             # each start and end, plus what cage and WebKit print
@@ -556,3 +556,25 @@ Then run the build and check its log for these lines:
   polling. Why the page reloaded is not confirmed; MCP restarting for an
   update is the suspect (four `pi-star` packages came out that day).
   Build `2026.12.19.1` (`400d984`) passed. Not yet confirmed on hardware.
+- **2026-12-19, fifth report (same Pi 4, `2026.12.19.1`):** upgrading from
+  the dashboard works. The half-loaded page came back after several hours.
+  This time the release's own rootfs was run in Docker (`docker import`, ARM
+  emulation), so the kiosk could be tested against the real MCP:
+  - MCP's page never reloads itself; only `kiosk.py` does, after a browser
+    crash. A crash alone recovers cleanly.
+  - While MCP starts, it answers **every** request with its "starting" page
+    and status 200, also those for styles, scripts and images. Nothing
+    counts as failed, so `2026.12.19.1` stayed stuck on a page that matches
+    the photo (broken logo, Default Light, English, no readings).
+  - A page can also stay half-loaded without ever reporting that it
+    finished.
+
+  `kiosk.py` now reloads after dropped connections, HTTP 5xx, a web page in
+  place of a style, script or image, and a page still loading after 30 s.
+  After 12 incomplete loads in a row it exits, so a new browser starts. Each
+  case recovered in the container. Not proven: that this is what happens on
+  the Pi, and what crashes or reloads the browser there. With GPU drawing,
+  WebKitWebProcess grew from 511 to 528 MB in 8 minutes; with software
+  drawing it stayed flat. Too short to call a leak. `~/kiosk.log` was added
+  to find out.
+  Build `2026.12.20.1` (`a186e53`) passed. Not yet confirmed on hardware.
