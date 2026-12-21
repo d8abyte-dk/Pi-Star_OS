@@ -37,7 +37,7 @@ As of 2026-12-20:
 | On real hardware | ✅ **dashboard on HDMI works on a Pi 4** with `2026.12.18.4`: normal page, live DMR calls. He has never run a release newer than `2026.12.18.4`. After several hours the page was found half-loaded, twice; the wider fix is tested against the real dashboard in a container only. See [section 12](#12-history) |
 | Target hardware | A friend's Pi 4 with an MMDVM dual HAT. Pi 3, 4 and 5 are supported. |
 
-**Pick up here:** software drawing is now the default (seventh report,
+**Pick up here:** software drawing is the default since `2026.12.21.1` (seventh report,
 [section 12](#12-history)): GPU drawing crashed the page every 30-40 minutes
 on his Pi 4, software ran 11 hours without a crash. Watch WebKitWebProcess
 memory in `cat kiosk.log`: it grew about 15 MB an hour in software mode. If
@@ -604,4 +604,5 @@ Then run the build and check its log for these lines:
   cause. With `KIOSK_RENDERER=software` in `~/.dumbstar-kiosk`: no crash from
   15:57 to 02:57 (11 hours). Free memory stayed about 3.3-3.5 GB;
   WebKitWebProcess grew from 177 to 330 MB (about 15 MB an hour). Software
-  drawing made the default.
+  drawing made the default (`69f598f`); build `2026.12.21.1` passed. Not yet
+  run on his Pi: he keeps his own setting, so he needs no upgrade.
