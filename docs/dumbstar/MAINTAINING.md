@@ -37,11 +37,11 @@ As of 2026-12-20:
 | On real hardware | ✅ **dashboard on HDMI works on a Pi 4** with `2026.12.18.4`: normal page, live DMR calls. He has never run a release newer than `2026.12.18.4`. After several hours the page was found half-loaded, twice; the wider fix is tested against the real dashboard in a container only. See [section 12](#12-history) |
 | Target hardware | A friend's Pi 4 with an MMDVM dual HAT. Pi 3, 4 and 5 are supported. |
 
-**Pick up here:** the browser's page process crashes about every 70 minutes on
-the Pi 4 (sixth report, [section 12](#12-history)). He is still on
-`2026.12.18.4`, so none of the half-loaded page fixes have run on his Pi.
-Waiting for him to press **Upgrade Pi-Star OS** and reboot, then to say
-whether a theme without animation stops the crashes. `cat kiosk.log` shows them as "browser page process ended".
+**Pick up here:** software drawing is now the default (seventh report,
+[section 12](#12-history)): GPU drawing crashed the page every 30-40 minutes
+on his Pi 4, software ran 11 hours without a crash. Watch WebKitWebProcess
+memory in `cat kiosk.log`: it grew about 15 MB an hour in software mode. If
+it keeps growing for days, restart the browser once a day.
 
 **Scope (decided 2026-12-19):** a private build for one person, the friend
 with the Pi 4. Fixes are for his use only. Don't report anything upstream or
@@ -270,8 +270,9 @@ Zero support. Instead:
 
 ### 5.3 Software-drawing fallback and the memory check
 This is untested hardware, so the kiosk must never get stuck crashing:
-- `KIOSK_RENDERER=auto` switches to pixman/software drawing after two GPU
-  sessions in a row die within 30 s.
+- The default is `KIOSK_RENDERER=software` (since the seventh report). With
+  `auto`, it switches to pixman/software drawing after two GPU sessions in
+  a row die within 30 s.
 - After four sessions in a row die within 30 s (any renderer), it gives
   up until the next boot. Each new `cage` session takes over whichever
   console is on screen, so a crash loop would keep stealing tty1 from
@@ -343,8 +344,9 @@ Check these on the first test boot.
   - whether `supervise-daemon` passes the environment through
     (`kiosk-session` resets `HOME` and `XDG_RUNTIME_DIR` itself, just in
     case)
-- [ ] WebKit on the GPU (v3d) on Pi 4/5; vc4 under fkms on Pi 3.
-- [ ] The software fallback works. (It triggers: seen on the Pi 4.)
+- [ ] WebKit on the GPU (v3d) on Pi 4/5; vc4 under fkms on Pi 3. (Pi 4: the
+  page process crashes every 30-40 minutes, so software is the default.)
+- [x] (Pi 4) Software drawing: 11 hours with no crash.
 - [x] (Pi 4) `set_tls_errors_policy(IGNORE)` lets the self-signed dashboard
   load.
 - [ ] A dashboard that comes back half-loaded reloads itself (all the cases
@@ -595,3 +597,11 @@ Then run the build and check its log for these lines:
 - **2026-12-20, correction:** the Updates page on his Pi says
   `2026.12.18.4`. The fourth, fifth and sixth reports are all from that
   release; the fifth entry's "upgrading works" and "`2026.12.19.1`" are wrong.
+- **2026-12-20/21, seventh report (Pi 4, upgraded with "Upgrade Pi-Star OS",
+  not on the Christmas theme):** `kiosk.log` on GPU drawing: the page process
+  crashed at 13:15, 13:47, 14:26, 15:03 and 15:44 and the page was back 8-18 s
+  later each time, so the half-loaded fixes work. The theme was not the
+  cause. With `KIOSK_RENDERER=software` in `~/.dumbstar-kiosk`: no crash from
+  15:57 to 02:57 (11 hours). Free memory stayed about 3.3-3.5 GB;
+  WebKitWebProcess grew from 177 to 330 MB (about 15 MB an hour). Software
+  drawing made the default.

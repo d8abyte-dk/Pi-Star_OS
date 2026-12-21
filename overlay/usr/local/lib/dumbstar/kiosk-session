@@ -9,7 +9,7 @@ export HOME="${HOME:-/home/pi-star}"
 KIOSK_ENABLED=yes
 KIOSK_URL=https://localhost/
 KIOSK_MIN_MEM_MB=900
-KIOSK_RENDERER=auto
+KIOSK_RENDERER=software
 KIOSK_KEYMAP=us
 # shellcheck disable=SC1091
 [ -r /etc/conf.d/dumbstar-kiosk ] && . /etc/conf.d/dumbstar-kiosk

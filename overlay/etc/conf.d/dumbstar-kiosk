@@ -15,11 +15,13 @@ KIOSK_URL=https://localhost/
 # about 1 GB. Pi 3, 4 and 5 have enough; Zero 2 W, Pi 1 and Pi 2 do not.
 KIOSK_MIN_MEM_MB=900
 
+# software = always software drawing. The default: on the Pi 4 the GPU
+#            path crashed the page every 30-40 minutes; software ran 11
+#            hours without one.
 # auto     = GPU, falling back to software drawing if the GPU path keeps
 #            crashing (remembered until the next boot)
 # gpu      = always the GPU
-# software = always software drawing (slower, but works everywhere)
-KIOSK_RENDERER=auto
+KIOSK_RENDERER=software
 
 # Keyboard layout for the attached keyboard (us, gb, de, ...)
 KIOSK_KEYMAP=us

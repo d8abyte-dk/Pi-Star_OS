@@ -213,7 +213,7 @@ instead, in the same format. `/home` lives on `/data` and survives upgrades.
 KIOSK_ENABLED=yes          # no = leave the monitor on the splash
 KIOSK_URL=https://localhost/
 KIOSK_MIN_MEM_MB=900       # boards with less memory skip the dashboard display
-KIOSK_RENDERER=auto        # auto | gpu | software
+KIOSK_RENDERER=software    # software | auto | gpu (GPU drawing crashed on the Pi 4)
 KIOSK_KEYMAP=us            # keyboard layout: us, gb, de, ...
 ```
 
@@ -234,7 +234,7 @@ the release, then upgrade the hotspot.
 |---|---|
 | Monitor stays on the splash | Wait a minute after boot. Then, on the console (Ctrl+Alt+F1), run `rc-service dumbstar-kiosk status` and `grep dumbstar-kiosk /var/log/messages`. On a Pi Zero, 1 or 2 this is expected (not enough memory). |
 | Dashboard comes back plain, with no logo or live data | It should reload itself within a minute. If it does not, restart the Pi, log in and run `cat kiosk.log`: it shows what failed. |
-| Dashboard display is slow or glitchy | Set `KIOSK_RENDERER=software` (or `gpu`) in `~/.dumbstar-kiosk` and restart the service. |
+| Dashboard display is slow | Set `KIOSK_RENDERER=gpu` (or `auto`) in `~/.dumbstar-kiosk` and restart the service. On the Pi 4 the GPU path crashed the page every 30-40 minutes. |
 | Wrong keyboard layout | Set `KIOSK_KEYMAP` (for example `gb`) in `~/.dumbstar-kiosk`. |
 | The screen flickers between two pictures | MMDVM-Display may be set to drive the HDMI screen. Use a Nextion or OLED display for it, or none. |
 | Need a terminal on the Pi | Ctrl+Alt+F1, then log in as `pi-star`. Ctrl+Alt+F7 goes back. |
