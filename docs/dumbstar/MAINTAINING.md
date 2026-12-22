@@ -37,11 +37,12 @@ As of 2026-12-20:
 | On real hardware | ✅ **dashboard on HDMI works on a Pi 4** with `2026.12.18.4`: normal page, live DMR calls. He has never run a release newer than `2026.12.18.4`. After several hours the page was found half-loaded, twice; the wider fix is tested against the real dashboard in a container only. See [section 12](#12-history) |
 | Target hardware | A friend's Pi 4 with an MMDVM dual HAT. Pi 3, 4 and 5 are supported. |
 
-**Pick up here:** software drawing is the default since `2026.12.21.1` (seventh report,
-[section 12](#12-history)): GPU drawing crashed the page every 30-40 minutes
-on his Pi 4, software ran 11 hours without a crash. Watch WebKitWebProcess
-memory in `cat kiosk.log`: it grew about 15 MB an hour in software mode. If
-it keeps growing for days, restart the browser once a day.
+**Pick up here:** software drawing (default since `2026.12.21.1`) ran 28 hours
+on his Pi 4 without a crash, but the page process grows about 17 MB an hour
+(eighth report, [section 12](#12-history)). `kiosk.py` now starts a new one
+every 24 hours. Waiting for him to install that release with **Upgrade
+Pi-Star OS**; after a day, `cat kiosk.log` should show "browser page process
+ended: terminated-by-api", then "page loaded".
 
 **Scope (decided 2026-12-19):** a private build for one person, the friend
 with the Pi 4. Fixes are for his use only. Don't report anything upstream or
@@ -346,7 +347,7 @@ Check these on the first test boot.
     case)
 - [ ] WebKit on the GPU (v3d) on Pi 4/5; vc4 under fkms on Pi 3. (Pi 4: the
   page process crashes every 30-40 minutes, so software is the default.)
-- [x] (Pi 4) Software drawing: 11 hours with no crash.
+- [x] (Pi 4) Software drawing: 28 hours with no crash.
 - [x] (Pi 4) `set_tls_errors_policy(IGNORE)` lets the self-signed dashboard
   load.
 - [ ] A dashboard that comes back half-loaded reloads itself (all the cases
@@ -606,3 +607,11 @@ Then run the build and check its log for these lines:
   WebKitWebProcess grew from 177 to 330 MB (about 15 MB an hour). Software
   drawing made the default (`69f598f`); build `2026.12.21.1` passed. Not yet
   run on his Pi: he keeps his own setting, so he needs no upgrade.
+- **2026-12-22, eighth report (Pi 4, software drawing):** no crash from
+  12-21 03:45 to 12-22 07:46 (28 hours). WebKitWebProcess grew steadily from
+  176 to 628 MB in 27 hours (about 17 MB an hour) and free memory fell from
+  3510 to 3057 MB, so about a week is left before it runs out. Whether the
+  dashboard page or WebKit leaks is not known. `kiosk.py` now ends the page
+  process every 24 hours (`REFRESH_SECONDS`) and the crash recovery loads the
+  page in a new one. In the container, with a short interval, the page was
+  back 5 s later each time.

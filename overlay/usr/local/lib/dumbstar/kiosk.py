@@ -21,6 +21,7 @@ URL = os.environ.get("KIOSK_URL", "https://localhost/")
 RETRY_SECONDS = 5
 LOAD_SECONDS = 30  # a page still loading after this is stuck
 MAX_INCOMPLETE = 12  # incomplete loads in a row before starting a new browser
+REFRESH_SECONDS = 24 * 3600  # start a new page process this often
 SOFTWARE = os.environ.get("KIOSK_SOFTWARE") == "1"
 
 
@@ -165,6 +166,12 @@ def main():
         log_memory()
         retry_later()
 
+    # The page process grows about 17 MB an hour on the Pi 4. Ending it runs
+    # on_web_process_terminated, which loads the page in a new one.
+    def refresh():
+        view.terminate_web_process()
+        return True
+
     view.connect("load-failed", on_load_failed)
     view.connect("resource-load-started", on_resource_load_started)
     view.connect("load-changed", on_load_changed)
@@ -180,6 +187,7 @@ def main():
 
     log_memory()
     GLib.timeout_add_seconds(3600, log_memory)
+    GLib.timeout_add_seconds(REFRESH_SECONDS, refresh)
     view.load_uri(URL)
     Gtk.main()
 
